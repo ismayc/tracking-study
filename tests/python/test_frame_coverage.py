@@ -19,9 +19,18 @@ def _frames(periods: dict[int, tuple[float, float]], repeat: int = 1) -> pl.Data
     rows = []
     for period, (start, end) in periods.items():
         clocks = np.round(np.arange(start, end, -0.04), 2)
-        rows += [(period, float(c)) for c in clocks for _ in range(repeat)]
-    return pl.DataFrame(rows, schema={"period": pl.Int64, "game_clock": pl.Float64},
-                        orient="row")
+        rows += [(period, float(c), "ball" if i == 0 else "player")
+                 for c in clocks for i in range(repeat)]
+    return pl.DataFrame(rows, schema={"period": pl.Int64, "game_clock": pl.Float64,
+                                      "entity": pl.String}, orient="row")
+
+
+def test_frame_counts_frames_versus_rows(fc):
+    # 3 instants with 3 rows each (one ball, two players): 3 frames, 9 rows
+    counts = fc.frame_counts("g", _frames({1: (720.0, 719.9)}, repeat=3))
+    assert counts["frames"] == 3
+    assert counts["position_rows"] == 9
+    assert (counts["ball_rows"], counts["player_rows"]) == (3, 6)
 
 
 def test_full_game_covers_every_period(fc):

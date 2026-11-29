@@ -272,7 +272,7 @@ def fig3(cal: pl.DataFrame, naive: pl.DataFrame, n_games: int) -> None:
     n_nv = int(naive["n"].sum())
     lab = cal["quartile"].to_list()
     fig = go.Figure(layout=a3.base_layout(
-        "Sampled at the right moment, spacing barely moves eFG%",
+        "Sampled at the right moment, no clear eFG% gain from spacing",
         f"eFG% by offensive spacing quartile, spacing in the {j.LOOKBACK_S:g} s window "
         f"before each shot · calibrated join {n_cal:,} shots, naive {NAIVE_LEAD:g} s join "
         f"{n_nv:,} shots · {n_games} games, 2015-16",
@@ -280,24 +280,16 @@ def fig3(cal: pl.DataFrame, naive: pl.DataFrame, n_games: int) -> None:
     fig.add_trace(go.Bar(
         name="calibrated join", x=lab, y=cal["efg"].to_list(),
         marker=dict(color=a3.BLUE, line=dict(width=0)),
-        text=[f"{v:.1%}" for v in cal["efg"]], textposition="outside",
-        textfont=dict(color=a3.MUTED, size=11),
         hovertemplate="calibrated: eFG %{y:.3f}<extra></extra>"))
     fig.add_trace(go.Bar(
         name=f"naive {NAIVE_LEAD:g} s join", x=lab, y=naive["efg"].to_list(),
         marker=dict(color=a3.MUTED, line=dict(width=0)),
-        text=[f"{v:.1%}" for v in naive["efg"]], textposition="outside",
-        textfont=dict(color=a3.MUTED, size=11),
         hovertemplate="naive: eFG %{y:.3f}<extra></extra>"))
     top = float(max(cal["efg"].max(), naive["efg"].max()))
     fig.update_layout(barmode="group", showlegend=True,
                       legend=dict(orientation="h", x=0.01, y=0.99, xanchor="left",
                                   yanchor="top", bgcolor="rgba(0,0,0,0)"))
-    fig.update_yaxes(tickformat=".0%", range=[0, top * 1.3])
-    fig.add_annotation(
-        x=lab[-1], y=float(naive["efg"][-1]), yshift=34, showarrow=False,
-        text=f"naive: {naive['efg'][0]:.0%} to {naive['efg'][-1]:.0%}",
-        font=dict(color=a3.INK2, size=12), xanchor="center")
+    fig.update_yaxes(tickformat=".0%", range=[0, top * 1.25])
     a3.save(fig, "fig3_spacing_vs_efg")
 
 

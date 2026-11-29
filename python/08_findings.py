@@ -59,15 +59,19 @@ def signed(x: float, nd: int = 2) -> str:
 
 
 def scale_section() -> str:
-    w = pl.read_csv(OUT / "player_workload.csv")
-    n_games = w["game"].n_unique()
-    # workload counts frames for the 10 player rows of each moment; the
-    # ball is the 11th tracked entity in every de-duplicated frame
-    total_m = w["frames"].sum() * 11 / 10 / 1e6
+    # 09_frame_coverage.py counts each game's frames (distinct period and
+    # game-clock instants after de-duplication) and its position rows (up to
+    # 11 per frame: ten players and the ball). Until November 28, 2026 this
+    # line called the position rows "frames", which overstated the frame
+    # count about elevenfold.
+    c = pl.read_csv(OUT / "frame_counts.csv")
+    n_games = c.height
+    frames = int(c["frames"].sum())
+    rows_m = c["position_rows"].sum() / 1e6
     return f"""\
 **What this uses:** raw optical tracking: x, y (and z for the ball) at **25 frames
-per second** for all ten players and the ball. {n_games} games, **{total_m:.1f} million de-duplicated
-frames**."""
+per second** for all ten players and the ball. {n_games} games, **{frames:,} de-duplicated
+frames** ({rows_m:.1f} million player and ball positions)."""
 
 
 def possession_numbers() -> dict[str, str]:
@@ -94,6 +98,69 @@ def possession_numbers() -> dict[str, str]:
         "fga_n": f"{p['fga_checked'].sum():,}",
         "to_rate": f"{to_rate:.1%}",
         "to_n": f"{p['to_checked'].sum():,}",
+        **extras_numbers(),
+    }
+
+
+def interval(name: str) -> dict:
+    """One row of 14_intervals.py's table (game-cluster bootstrap)."""
+    t = pl.read_csv(OUT / "intervals.csv").filter(pl.col("quantity") == name)
+    assert t.height == 1, f"intervals.csv has no single row for {name}"
+    return t.row(0, named=True)
+
+
+def pct_iv(name: str, nd: int = 1) -> str:
+    r = interval(name)
+    return f"{r['lo']:.{nd}%} to {r['hi']:.{nd}%}"
+
+
+def pts(x: float, nd: int = 1, sign: bool = False) -> str:
+    """A proportion difference in percentage points, true minus sign."""
+    s = f"{x * 100:+.{nd}f}" if sign else f"{x * 100:.{nd}f}"
+    return s.replace("-", MINUS)
+
+
+def extras_numbers() -> dict[str, str]:
+    """13_validation_extras.py's tables: held-out shots, abstentions, the
+    ball-half baseline, and the per-half calibration."""
+    logo = pl.read_csv(OUT / "lead_logo.csv")
+    ab = pl.read_csv(OUT / "possession_abstentions.csv")
+    p = pl.read_csv(OUT / "possession_validation.csv")
+    base = pl.read_csv(OUT / "baseline_ball_half.csv")
+    hv = pl.read_csv(OUT / "lead_halves.csv")
+    fga_ev, to_ev = ab["fga_events"].sum(), ab["to_events"].sum()
+    fga_drop = fga_ev - ab["fga_checked"].sum()
+    to_drop = to_ev - ab["to_checked"].sum()
+    logo_leads = sorted(set(logo["logo_lead_s"].to_list()))
+    hm_s = interval("heuristic_minus_baseline_shots")
+    hm_t = interval("heuristic_minus_baseline_turnovers")
+    return {
+        "logo_rate": f"{logo['shots_agree'].sum() / logo['shots_checked'].sum():.1%}",
+        "logo_n": f"{logo['shots_checked'].sum():,}",
+        "logo_leads": " to ".join(f"{x:g}" for x in (logo_leads[0], logo_leads[-1])),
+        "fga_iv": pct_iv("shot_agreement_in_sample"),
+        "logo_iv": pct_iv("shot_agreement_held_out_game"),
+        "to_iv": pct_iv("turnover_agreement"),
+        "base_shot_rate": f"{base['shots_agree'].sum() / base['shots_checked'].sum():.1%}",
+        "base_shot_n": f"{base['shots_checked'].sum():,}",
+        "base_shot_iv": pct_iv("baseline_shot_agreement"),
+        "base_to_rate": f"{base['to_agree'].sum() / base['to_checked'].sum():.1%}",
+        "base_to_n": f"{base['to_checked'].sum():,}",
+        "base_to_iv": pct_iv("baseline_turnover_agreement"),
+        "gain_shots": pts(hm_s["estimate"]),
+        "gain_shots_iv": f"{pts(hm_s['lo'])} to {pts(hm_s['hi'])}",
+        "gain_to": pts(hm_t["estimate"]),
+        "gain_to_iv": f"{pts(hm_t['lo'])} to {pts(hm_t['hi'])}",
+        "fga_events": f"{fga_ev:,}", "fga_drop": f"{fga_drop:,}",
+        "fga_drop_pct": f"{fga_drop / fga_ev:.1%}",
+        "to_events": f"{to_ev:,}", "to_drop": f"{to_drop:,}",
+        "fga_as_miss": f"{p['fga_agree'].sum() / fga_ev:.1%}",
+        "to_as_miss": f"{p['to_agree'].sum() / to_ev:.1%}",
+        "half_moved": f"{(hv['shift_s'] > 0).sum()}",
+        "half_n": f"{hv.height}",
+        "half_max_shift": f"{hv['shift_s'].max():g}",
+        "half_lo": f"{hv['rate'].min():.0%}",
+        "half_hi": f"{hv['rate'].max():.0%}",
     }
 
 
@@ -131,11 +198,25 @@ def findings_section() -> str:
     q25, q75 = s["hull_area"].quantile(0.25), s["hull_area"].quantile(0.75)
 
     pv = possession_numbers()
+    d_iv = interval("median_distance_miles")
+    h_iv = interval("median_hull_sqft")
 
     q = pl.read_csv(OUT / "spacing_efg_quartiles.csv").sort("quartile")
     efg_list = " / ".join(f"{v:.1%}" for v in q["efg"])
     share_lo = f"{q['share_3pt'][0]:.1%}"
     share_hi = f"{q['share_3pt'][q.height - 1]:.1%}"
+    steady = bool((q["share_3pt"].diff().drop_nulls() > 0).all())
+    rises = "rises at every step" if steady else "rises overall"
+    naive = pl.read_csv(OUT / "spacing_efg_quartiles_naive.csv").sort("quartile")
+    naive_lo, naive_hi = f"{naive['efg'][0]:.0%}", f"{naive['efg'][-1]:.0%}"
+    e_iv = interval("efg_widest_minus_tightest")
+    s_iv = interval("share3_widest_minus_tightest")
+    efg_zero = e_iv["lo"] < 0 < e_iv["hi"]
+    efg_read = ("not distinguishable from zero in this data" if efg_zero
+                else "distinguishable from zero in this data")
+    share_read = ("just above zero" if 0 < s_iv["lo"] < 0.01 else
+                  "above zero" if s_iv["lo"] > 0 else
+                  "not distinguishable from zero in this data")
 
     return f"""\
 ## 3. Findings
@@ -146,10 +227,15 @@ Across {w.height} player-games in {n_kept} of the {n_all} games, for the {sub.he
 
 | Metric | Median |
 |---|---|
-| Distance covered | **{med_miles} miles** |
+| Distance covered | **{med_miles} miles** (95% interval {d_iv["lo"]:.2f} to {d_iv["hi"]:.2f}) |
 | Live minutes | **{med_min}** |
 | Average speed | **{med_fts:.2f} ft/s** ({med_fts * MPH_PER_FTS:.2f} mph) |
 | 95th-percentile speed | **{p95_fts:.1f} ft/s** ({p95_fts * MPH_PER_FTS:.1f} mph) |
+
+Every interval in this README is a 95% game-cluster percentile bootstrap
+(`python/14_intervals.py`, `output/intervals.csv`): whole games are drawn
+with replacement, because players in one game share its pace, opponents, and
+arena. With {n_kept} games here (and 10 elsewhere), the intervals are rough.
 
 **Correction, October 19, 2026.** The first version of this finding used all
 {n_all} games. A per-game check against the NBA's own tracking box score
@@ -168,20 +254,20 @@ Convex hull area of the five offensive players, over {s.height:,} sampled frames
 
 | Statistic | Value |
 |---|---|
-| Median | **{med_hull} sq ft** |
+| Median | **{med_hull} sq ft** (95% interval {h_iv["lo"]:.0f} to {h_iv["hi"]:.0f}) |
 | IQR | **{q25:.0f} – {q75:.0f} sq ft** |
 
 The distribution is strongly right-skewed. For scale, a half court is 47 × 50 =
-2,350 sq ft, so the offense typically occupies only **about a fifth of the half
-court**. The long right tail is transition, where the five stretch across far more
-floor before the defense sets.
+2,350 sq ft, so in these ten games the offense typically occupied only **about
+a fifth of the half court**. The long right tail is transition, where the five
+stretch across far more floor before the defense sets.
 
 ### C. The play-by-play join, and the clock-latency trap inside it
 
 The join both README limitations asked for (3 and 5) is now done, and it
 contained the most instructive artifact in the study.
 
-**Validating the possession heuristic.** Play-by-play labels possession at
+**Checking the possession heuristic.** Play-by-play labels possession at
 discrete moments: the shooting team had the ball before every shot, the
 charged team before every turnover. Naively sampling the heuristic ~1s before
 each event's clock produced **{pv["naive_rate"]} agreement, and {pv["naive_min"]} in one game, worse than
@@ -189,36 +275,66 @@ a coin flip.** The cause was not the heuristic: **play-by-play clocks trail the
 tracking clock by several seconds**, so a small lead lands inside the *next*
 possession. Sweeping the lead made agreement climb from {pv["worst_same"]} to {pv["worst_best"]} on the
 worst game (`output/lead_sweep.csv`). One fixed lead of {pv["fixed_lead"]} s for every game
-reaches {pv["fixed_rate"]} on shots. Calibrating the lead per game **on shots only**,
-then scoring **turnovers as a held-out check**:
+reaches {pv["fixed_rate"]} on shots (that lead is the pooled best over all ten
+games, so it is in-sample too). Each check below scores the majority label
+over a 2-second window of labeled frames, placed at each game's lead before
+the play-by-play stamp:
 
-| Check | Agreement |
-|---|---|
-| Shots (calibration metric) | **{pv["fga_rate"]}** ({pv["fga_n"]} events) |
-| Turnovers (held out) | **{pv["to_rate"]}** ({pv["to_n"]} events) |
+| Check | Agreement | 95% interval | Events |
+|---|---|---|---|
+| Shots, lead tuned on the same game's shots (in-sample) | **{pv["fga_rate"]}** | {pv["fga_iv"]} | {pv["fga_n"]} |
+| Shots, lead chosen on the other nine games (held out by game) | **{pv["logo_rate"]}** | {pv["logo_iv"]} | {pv["logo_n"]} |
+| Turnovers, never used to choose a lead (held out) | **{pv["to_rate"]}** | {pv["to_iv"]} | {pv["to_n"]} |
+| Baseline, ball-half rule: shots | {pv["base_shot_rate"]} | {pv["base_shot_iv"]} | {pv["base_shot_n"]} |
+| Baseline, ball-half rule: turnovers | {pv["base_to_rate"]} | {pv["base_to_iv"]} | {pv["base_to_n"]} |
 
-The heuristic is good; the naive join was broken. The per-game leads
-({pv["lead_range"]} s, in `output/possession_validation.csv`) are not precise measurements
+The first row is the metric the leads were tuned on. Choosing each game's
+lead from the other nine games instead (leads of {pv["logo_leads"]} s,
+`output/lead_logo.csv`) gives the held-out shot figure. The baseline gives
+the ball to whichever team attacks the half of the court the ball is in, with
+no nearest-player logic, scored with the same windows and leads
+(`output/baseline_ball_half.csv`; the side each team attacks is read from
+the shots, a small advantage to the baseline). Over that baseline, the
+heuristic adds {pv["gain_shots"]} points on shots ({pv["gain_shots_iv"]}) and {pv["gain_to"]} on
+turnovers ({pv["gain_to_iv"]}). The window gives no label to {pv["fga_drop"]} of the
+{pv["fga_events"]} field-goal attempts ({pv["fga_drop_pct"]}) and {pv["to_drop"]} of the {pv["to_events"]} turnovers
+(too few labeled frames, or an even split); counting those as misses gives
+{pv["fga_as_miss"]} and {pv["to_as_miss"]} (`output/possession_abstentions.csv`).
+
+What this checks, and what it does not: shots and turnovers sit inside an
+established possession, where the ball handler is usually the nearest
+player, the easy case. Rebounds, steals, loose balls, and transition are not
+tested, and neither is a single frame's label, which is what the spacing
+numbers use (they label each sampled frame on its own, with no window vote).
+
+The per-game leads ({pv["lead_range"]} s, in `output/possession_validation.csv`) are not precise measurements
 of each arena's delay: in every game, agreement stays within 2 points of its
 best across a band of leads at least {pv["band_min"]} s wide (`output/lead_bands.csv`), so
-per-game calibration adds about one point over the single fixed lead.
+per-game calibration adds about one point over the single fixed lead, in-sample.
 
 Robustness of the constant-latency assumption: calibrating each half of each
-game separately moves the chosen lead by up to 2.5 s in a few games, but
-agreement at either half's optimum stays between 94% and 100%. The 2-second
-label window makes the calibration tolerant to that much drift. The
-assumption is approximate, and approximately harmless here.
+game separately moves the chosen lead in {pv["half_moved"]} of the {pv["half_n"]} halves, by up
+to {pv["half_max_shift"]} s, and shot agreement at each half's best lead stays between
+{pv["half_lo"]} and {pv["half_hi"]} (`output/lead_halves.csv`). The 2-second label window
+makes the calibration tolerant to that much drift. The assumption is
+approximate.
 
 **Spacing at the moment of the shot.** With calibrated windows, eFG% across
-spacing quartiles is nearly flat ({efg_list} from tightest
-to widest), while the three-point-attempt share rises monotonically
-({share_lo} → {share_hi}): in this sample, spacing shapes the *shot profile* more than
-raw shot efficiency. The instructive part: **the uncalibrated join produced a
-strong "wider = better shots" gradient (42% → 53%) that was
-entirely an artifact of sampling spacing in the wrong window.** A junior
-analyst ships that chart; it survives review because it confirms what
-everyone already believes. `figures/fig3_spacing_vs_efg.png` shows the
-calibrated version and says so in the subtitle."""
+spacing quartiles reads {efg_list} from tightest to widest. Widest minus
+tightest is {pts(e_iv["estimate"], sign=True)} points (95% interval {pts(e_iv["lo"], sign=True)} to {pts(e_iv["hi"], sign=True)}),
+{efg_read}: the data rule out a gain of more than about {pts(e_iv["hi"], 0)} points,
+but not a loss of up to about {pts(-e_iv["lo"], 0)}. The three-point-attempt share {rises}
+({share_lo} → {share_hi}; widest minus tightest {pts(s_iv["estimate"], sign=True)} points,
+95% interval {pts(s_iv["lo"], sign=True)} to {pts(s_iv["hi"], sign=True)}, {share_read}). So in these ten
+games, wider spacing went with more threes, and no efficiency gain shows.
+The quartiles are cut on the same shots, and nothing adjusts for shot type,
+transition, or putbacks: wider spacing brings more threes, so shot mix alone
+could hide or create an efficiency difference. The instructive part: **the
+uncalibrated join produced a strong "wider = better shots" gradient
+({naive_lo} → {naive_hi}) that was an artifact of sampling spacing in the wrong
+window.** A junior analyst ships that chart; it survives review because it
+confirms what everyone already believes. `figures/fig3_spacing_vs_efg.png`
+shows the calibrated version and says so in the subtitle."""
 
 
 def validation_section() -> str:
@@ -236,17 +352,44 @@ def validation_section() -> str:
     frames_scale = f"~{int(round(sub['frames'].median() / 10000)) * 10000:,}"
     p95 = f"{sub['p95_speed'].median():.1f}"
 
+    # The matched-game box score (10_trackv3_check.py) for the same
+    # player-games as the medians above, and the pace ratio its gate uses.
+    c = pl.read_csv(OUT / "trackv3_comparison.csv")
+    same = c.filter(pl.col("in_workload") & (pl.col("live_minutes") >= MIN_LIVE_MINUTES))
+    pace = c.filter(pl.col("in_workload") & (pl.col("off_min") >= 5))
+    short = (1 - same["dist_ratio"].median()) * 100
+
     return f"""\
 ## 4. Validation
 
-### The check that matters: reproducing the league's own numbers
+### The check that matters: the NBA's tracking box score for the same games
 
-The strongest available check is not a rule of thumb. It is the NBA's own published
-aggregates, computed by the vendor from the same SportVU feed and served through
-`LeagueDashPtStats(pt_measure_type="SpeedDistance")` for 2015-16.
+The NBA's `BoxScorePlayerTrackV3` gives each player's distance and minutes
+for these exact games, computed by the vendor from the same SportVU feed.
+For the same {same.height} player-games (20+ live minutes, {same["game"].n_unique()} games), it gives a
+median of {same["off_dist"].median():.2f} miles in {same["off_min"].median():.1f} official minutes, against this
+pipeline's {same["dist_miles"].median():.2f} miles in {same["live_minutes"].median():.1f} live minutes: a median
+distance ratio of {same["dist_ratio"].median():.2f}. The pipeline counts live play only
+(clock running), and the box score includes dead-ball movement, so distance
+runs about {short:.0f}% short by design. Distance per minute removes that
+difference: the median pace ratio over the {pace.height} kept player-games with 5+
+official minutes is {pace["pace_ratio"].median():.2f}, and `10_trackv3_check.py` gates every one
+of them.
 
-Independently flattening, de-duplicating, and differencing 25 Hz frames should
-reproduce them. It does:
+What these distance checks cover: parsing, de-duplication, the clock-based
+time step, and the coordinate scale. They say nothing about the possession
+label or the spacing hull; those rest only on the play-by-play join
+(Finding C).
+
+### A sanity check: the league's season medians
+
+The NBA also publishes season aggregates through
+`LeagueDashPtStats(pt_measure_type="SpeedDistance")` for 2015-16. The medians
+below compare different quantities: live minutes in single games here,
+against season averages of court time (dead balls included) for players with
+20+ minutes per game. The close match therefore comes partly from those
+population differences, and is closer than the quantities warrant; the box
+score above is the like-for-like check.
 
 | Metric | This pipeline | NBA official | Difference |
 |---|---|---|---|
@@ -282,6 +425,7 @@ whoever got the worst camera frame."""
 
 def limitations_section() -> str:
     pv = possession_numbers()
+    e_iv = interval("efg_widest_minus_tightest")
     return f"""\
 ## 5. Limitations
 
@@ -290,21 +434,26 @@ def limitations_section() -> str:
    tracking exists for recent seasons.
 2. **Ten games, early January 2016.** Chosen deterministically (alphabetically first
    in the archive) for reproducibility. Not a random sample of the season, so
-   team-level numbers are not league-representative. Two of the ten have
+   team-level numbers are not league-representative, and the per-game clock
+   offsets describe these ten arenas only. Two of the ten have
    incomplete frames and are left out of the workload numbers (see Finding A).
-3. **Possession is a heuristic**, now validated: {pv["fga_rate"]} agreement with the
-   shooting team at shots and {pv["to_rate"]} on held-out turnovers after per-game
-   clock-latency calibration (see Finding C). It still misassigns during loose
-   balls, steals, and contested rebounds, and the latency calibration itself
-   assumes the offset is constant within a game.
+3. **Possession is a heuristic.** Its 2-second window vote agrees with the
+   play-by-play on {pv["fga_rate"]} of shots in-sample (the leads were tuned on those
+   shots), {pv["logo_rate"]} with each game's lead chosen on the other nine games, and
+   {pv["to_rate"]} on turnovers, which never chose a lead; a ball-half rule with no
+   nearest-player logic scores {pv["base_shot_rate"]} and {pv["base_to_rate"]} (see Finding C). These
+   events sit inside established possessions. Loose balls, steals, contested
+   rebounds, transition, and single-frame labels are not tested, and the
+   latency calibration assumes the offset is constant within a game.
 4. **Spacing is convex hull area only.** It treats a well-spaced five-out set and a
    set with one player stranded in a corner as similar if the hulls match. It says
    nothing about whether the spacing was *useful*: no defender positions, no
    shot-quality outcome.
 5. **Shot-outcome join**, now done (Finding C): spacing-at-shot vs eFG%, with
-   the clock-latency artifact documented. Ten games is still a small sample
-   for the flat-gradient conclusion; it rules out a large effect in this data,
-   not a small one.
+   the clock-latency artifact documented. Ten games is a small sample for it:
+   the widest-minus-tightest eFG% difference has a 95% interval of
+   {pts(e_iv["lo"], sign=True)} to {pts(e_iv["hi"], sign=True)} points, which rules out a large gain in this
+   data, not a loss, and not a small gain. Nothing adjusts for shot type.
 6. **Listed positions come from the game log**, not from where players actually
    stood."""
 

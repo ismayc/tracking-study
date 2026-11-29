@@ -224,7 +224,7 @@ def main() -> int:
     workload.write_csv(OUT / "player_workload.csv")
     spacing.write_csv(OUT / "spacing_frames.csv")
 
-    # ---- external validation: starters should be near 2.5 miles per game ----
+    # ---- workload summary; 04_validate.py and 10_trackv3_check.py check it ----
     for game, reason in sorted(excluded.items()):
         print(f"\n  excluded from workload: {game} ({reason})", end="")
     kept = workload.filter(pl.col("in_workload"))

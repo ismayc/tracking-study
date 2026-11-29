@@ -10,6 +10,10 @@ echo "=== unit tests: Python (pytest) ==="
 $PY -m pytest tests/python -q
 
 echo
+echo "=== unit tests: R (testthat) ==="
+Rscript tests/R/run_tests.R
+
+echo
 echo "=== reconciliation / validation ==="
 $PY python/04_validate.py | tail -1
 
@@ -36,3 +40,15 @@ $PY python/11_join_diagnostics.py --check | tail -1
 echo
 echo "=== diagrams: committed SVGs rebuild from outputs ==="
 $PY python/12_diagrams.py --check | tail -1
+
+echo
+echo "=== validation extras: held-out-game shots, abstentions, baseline ==="
+$PY python/13_validation_extras.py --check | tail -1
+
+echo
+echo "=== intervals: game-cluster bootstrap reproduces ==="
+$PY python/14_intervals.py --check | tail -1
+
+echo
+echo "=== reconciliation: R vs Python, every shared table and interval ==="
+$PY python/15_reconcile.py | tail -1

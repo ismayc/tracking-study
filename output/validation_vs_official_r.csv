@@ -1,0 +1,4 @@
+metric,local,official,diff,tolerance,status
+median distance per game (miles),2.0155130238140964,2,0.01551302381409636,0.15,PASS
+median minutes per game,28.335249999986104,28.05,0.2852499999861031,2,PASS
+median average speed (mph),4.22692754875679,4.23,-0.003072451243210317,0.25,PASS

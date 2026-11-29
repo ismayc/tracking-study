@@ -35,6 +35,8 @@ those), but every workload statistic leaves them out. --check also fails
 if the committed workload table's flags disagree with the dict.
 
 Output: output/frame_coverage.csv (one row per game and period)
+        output/frame_counts.csv (one row per game: frames, i.e. distinct
+        (period, game_clock) instants, and position rows, up to 11 per frame)
 Run:    python python/09_frame_coverage.py          build
         python python/09_frame_coverage.py --check  rerun and compare with the committed table
 """
@@ -93,24 +95,37 @@ def judge(game: str, per: pl.DataFrame) -> dict:
             "passed": all(gates.values())}
 
 
-def build() -> tuple[pl.DataFrame, list[dict]]:
+def frame_counts(game: str, frames: pl.DataFrame) -> dict:
+    """One game's size. A frame is one (period, game_clock) instant after
+    de-duplication; each frame holds up to 11 position rows (ten players and
+    the ball), so rows and frames differ by about a factor of 11."""
+    return {"game": game,
+            "frames": frames.select(pl.struct("period", "game_clock").n_unique()).item(),
+            "position_rows": frames.height,
+            "player_rows": frames.filter(pl.col("entity") == "player").height,
+            "ball_rows": frames.filter(pl.col("entity") == "ball").height}
+
+
+def build() -> tuple[pl.DataFrame, list[dict], pl.DataFrame]:
     files = sorted(MOMENTS.glob("*.parquet"))
     if not files:
         raise SystemExit(f"no tracking frames in {MOMENTS}; run 01 and 02 first")
-    tables, verdicts = [], []
+    tables, verdicts, counts = [], [], []
     for f in files:
-        per = coverage(pl.read_parquet(f, columns=["period", "game_clock"]))
+        frames = pl.read_parquet(f, columns=["period", "game_clock", "entity"])
+        per = coverage(frames)
         verdicts.append(judge(f.stem, per))
         tables.append(per.with_columns(game=pl.lit(f.stem)))
+        counts.append(frame_counts(f.stem, frames))
     table = (pl.concat(tables)
              .select("game", "period", "length", "expected", "distinct", "coverage",
                      "first_clock", "start_gap")
              .sort(["game", "period"]))
-    return table, verdicts
+    return table, verdicts, pl.DataFrame(counts).sort("game")
 
 
 def main(argv: list[str]) -> int:
-    table, verdicts = build()
+    table, verdicts, counts = build()
     ok = True
     for v in verdicts:
         failed = [g for g, passed in v["gates"].items() if not passed]
@@ -132,6 +147,12 @@ def main(argv: list[str]) -> int:
         if not same:
             ok = False
             print("committed output/frame_coverage.csv differs from a rerun")
+        if not counts.equals(pl.read_csv(OUT / "frame_counts.csv").cast(counts.schema)):
+            ok = False
+            print("committed output/frame_counts.csv differs from a rerun")
+        if counts["frames"].sum() != table["distinct"].sum():
+            ok = False
+            print("frame_counts.csv frames do not equal frame_coverage.csv distinct clocks")
         flagged = set(pl.read_csv(OUT / "player_workload.csv")
                       .filter(~pl.col("in_workload"))["game"].unique())
         if flagged != set(WORKLOAD_EXCLUDED):
@@ -140,6 +161,7 @@ def main(argv: list[str]) -> int:
                   f"lists {sorted(WORKLOAD_EXCLUDED)}; rerun 03_analysis.py")
     else:
         table.write_csv(OUT / "frame_coverage.csv")
+        counts.write_csv(OUT / "frame_counts.csv")
 
     n_short = sum(1 for v in verdicts if not v["passed"])
     print("FRAME COVERAGE CHECK " + ("PASSED" if ok else "FAILED")

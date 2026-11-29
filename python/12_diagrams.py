@@ -319,9 +319,9 @@ def dg_spacing_court(layout: str) -> fd.Diagram:
     end = y
     for i, (name, grp, qi) in enumerate((("tight", tight, 0), ("wide", widef, -1))):
         if wide:
-            x0, y0 = pad + i * (pw + 50), y + 58
+            x0, y0 = pad + i * (pw + 50), y + 66
         else:
-            x0, y0 = (W - pw) / 2, end + 58
+            x0, y0 = (W - pw) / 2, end + 66
         r = grp.row(0, named=True)
         qr = q.row(qi, named=True)
         X, Y = court(d, x0, y0, k, depth)
@@ -349,7 +349,7 @@ def dg_spacing_court(layout: str) -> fd.Diagram:
         bx, by = tf(ball["x"], ball["y"])
         d.circle(bx, by, 3.5, fill="c4")
         head = "Tight" if name == "tight" else "Wide"
-        d.text(x0, y0 - 24, f"{head}: {r['frame_hull']:.0f} sq ft", size=s + 1,
+        d.text(x0, y0 - 34, f"{head}: {r['frame_hull']:.0f} sq ft", size=s + 1,
                weight="600", fill="nba")
         d.text(x0, y0 - 8, f"{qr['quartile']} shots average {qr['mean_hull']:.0f} sq ft",
                size=s, fill="ink3")

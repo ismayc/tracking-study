@@ -1,26 +1,27 @@
-# Seven and a half million frames, and the clock trap hiding inside them
+# Seven and a half million positions, and the clock trap hiding inside them
 
 Optical tracking is the richest basketball data there is: x and y for all
 ten players (and z for the ball), twenty-five times a second. It is also
 the least forgiving. This study works with the raw 2015-16 SportVU feed
-(7.5 million de-duplicated frames across ten games), and its most valuable
+(686,381 de-duplicated frames across ten games, 7.5 million player and ball
+positions), and its most valuable
 finding is not a basketball result at all. It is a data trap that would
 have quietly fabricated a basketball result, and the calibration that
 defused it.
 
 <div class="tiles">
-<div class="tile"><div class="label">Scorer's-table lag</div>
+<div class="tile"><div class="label">Clock offset</div>
 <div class="value">4<small> s</small></div>
 <div class="sub">One offset for every game: shifting the join 4 seconds earlier lifts agreement to 96.6%.</div></div>
 <div class="tile"><div class="label">Join agreement</div>
-<div class="value">24% &rarr; 97.6%</div>
-<div class="sub">Worst-game naive join versus the calibrated join on 1,621 shot events.</div></div>
+<div class="value">24% &rarr; 97%</div>
+<div class="sub">The worst game, PHI at LAL: the same-clock join versus the same game at its calibrated offset.</div></div>
 <div class="tile"><div class="label">The phantom gradient</div>
 <div class="value">42% &rarr; 53%</div>
-<div class="sub">The clean spacing-helps-shooting story the uncalibrated join invents. The honest chart is nearly flat.</div></div>
+<div class="sub">The clean spacing-helps-shooting story the uncalibrated join invents. The calibrated chart shows no clear gain.</div></div>
 <div class="tile"><div class="label">Sample</div>
-<div class="value">7.5<small>M</small></div>
-<div class="sub">De-duplicated SportVU frames across ten games, 25 per second.</div></div>
+<div class="value">686<small>k</small></div>
+<div class="sub">De-duplicated SportVU frames across ten games, 25 per second: 7.5 million player and ball positions.</div></div>
 </div>
 
 <div class="eyebrow beat">The license to speak</div>
@@ -30,9 +31,12 @@ defused it.
 Start with the part that builds trust. Before asking the tracking data
 anything new, the pipeline asks it something the NBA has already answered:
 how far do players run? Distance covered, recomputed frame-by-frame from
-raw coordinates, reproduces the league's published player-tracking
-aggregates. That check has to come first, because every claim downstream
-rides on the coordinates being what they say they are.
+raw coordinates, matches the NBA's own tracking box score for the same
+games once dead-ball movement is allowed for, and sits close to the
+league's published season aggregates. That check comes first because the
+coordinates have to be right before anything else can be. It checks
+distance only: the possession label and the spacing numbers are checked
+separately, against the play-by-play.
 
 **Correction, October 19, 2026.** A per-game check against the NBA's own
 tracking box score found two of the ten games missing stretches of game
@@ -57,12 +61,22 @@ coin flip, on a binary label.
 {{svg:dg1_one_shot|One real made three, from the game whose same-clock join agrees least. The ball is at the top of its arc well before the play-by-play logs the shot, and by the stamp the other team has the ball. A window placed at the stamp, or one second before it, names the wrong team; the window this game's calibration chose sits inside the shooting team's possession.}}
 
 The cause was not the heuristic. **Play-by-play clocks trail the tracking
-clock by several seconds**: a human at the scorer's table logs each event
-after it happens, so an uncorrected join lands events inside the *next*
-possession. Moving the join earlier fixes it. One offset of 4 seconds for
-every game lifts shot agreement to 96.6%. Choosing each game's best offset
-on shots only, then scoring turnovers as a held-out check, reaches 97.6% on
-1,621 shot events and 94.0% on the 232 held-out turnovers.
+clock by several seconds**. The likely cause is a person at the scorer's
+table logging each event after it happens (an offset in the tracking feed's
+own clock would look the same in this data). Either way, an uncorrected join
+lands events inside the *next* possession. Moving the join earlier fixes it.
+One offset of 4 seconds for every game lifts shot agreement to 96.6%.
+Choosing each game's best offset on its own shots reaches 97.6% on 1,621
+shot events, but that figure is in-sample: the offset was tuned on those
+shots. Choosing each game's offset from the other nine games instead gives
+95.9%, and the 232 turnovers, which never chose an offset, agree 94.0%.
+
+For scale, a trivial rule that gives the ball to whichever team attacks the
+half of the court it is in scores 91.0% on shots and 81.5% on turnovers, so
+the nearest-player heuristic adds 6.6 points on shots and 12.5 on
+turnovers. Shots and turnovers both happen inside an established possession,
+the easy case: rebounds, steals, loose balls, and transition are not
+tested.
 
 Those per-game offsets, 2.5 to 6.0 seconds, are not precise measurements of
 each arena's delay. In every game, agreement stays within 2 points of its
@@ -73,14 +87,18 @@ offset is the top of a broad stretch, not a sharp peak.
 
 <div class="eyebrow beat">The payoff</div>
 
-## Spacing changes the shots taken, not the shooting
+## In ten games, wider spacing tilted the shot mix toward threes, with no clear efficiency gain
 
 Here is why that matters beyond hygiene, and why the third figure is the
 one to linger on. With calibrated windows, effective field-goal percentage
-across floor-spacing quartiles is nearly flat (50.0%, 45.0%, 45.7%, 47.2%
-from tightest to widest), while the share of threes rises steadily (23.5%
-to 29.8%). In this sample, spacing changes *what shots are taken* more than
-it changes raw efficiency. But run the same analysis with the naive,
+across floor-spacing quartiles reads 50.0%, 45.0%, 45.7%, and 47.2% from
+tightest to widest. The widest quarter minus the tightest is −2.8 points,
+with a 95% interval of −9.2 to +5.0 points when whole games are resampled:
+not distinguishable from zero in this data, and too wide to rule out a real
+loss or a modest gain. The share of threes rises steadily (23.5% to 29.8%,
+a gap of +6.3 points with an interval of +0.1 to +12.2), just clear of zero.
+Nothing here adjusts for shot type, transition, or putbacks, and more threes
+alone can move efficiency. But run the same analysis with the naive,
 uncalibrated join and you get a publication-ready "wider spacing = better
 shooting" rise from 42% to 53%: **entirely an
 artifact of sampling the floor at the wrong moment**. A junior analyst
@@ -90,7 +108,7 @@ Spacing here is one measured quantity: the floor area the five attackers enclose
 
 {{svg:dg3_spacing_court|What the spacing number measures, on two real frames from the same game: the area inside a band stretched around the five players on offense. The left frame sits near the average of the tightest quarter of shots, the right one near the widest quarter.}}
 
-{{fig:fig3_spacing_vs_efg|Shooting efficiency by spacing quartile, with spacing measured two ways. Blue: the calibrated join, nearly flat. Gray: the naive join, which samples the floor one second before the logged clock and shows a rise from 42% to 53% that is an artifact. One figure, two joins, opposite conclusions: the argument for clock calibration in a single image.}}
+{{fig:fig3_spacing_vs_efg|Shooting efficiency by spacing quartile, with spacing measured two ways. Blue: the calibrated join, with no clear trend. Gray: the naive join, which samples the floor one second before the logged clock and shows a rise from 42% to 53% that is an artifact. One figure, two joins, opposite conclusions: the argument for clock calibration in a single image.}}
 
 {{fig:fig2_spacing_distribution|The distribution of team spacing across all frames: the raw material behind the quartile analysis, and the context for how much (or little) spacing actually varies possession to possession.}}
 
@@ -126,3 +144,9 @@ The next study planned for this family builds on the modern
 broadcast-video datasets (SportsMOT, DeepSportRadar and kin):
 pseudo-tracking from footage, error-quantified against the real thing.
 The design is already written (README, section 8); the build is next.
+
+On method: every stage from the committed, de-duplicated frames onward runs
+in both R and Python, each from the same committed inputs, and a reconcile
+gate holds the two to the same counts, labels, and estimates. The JSON parse
+and de-duplication step runs in Python only, because the raw JSON (about a
+gigabyte) is not committed; R starts from its committed output.
