@@ -133,15 +133,22 @@ python python/04_validate.py
 **re-report overlapping windows of frames**. The same instant in the game appears in
 several events.
 
-Measured across the 10 games: **3.07× duplication**.
+Measured across the 10 games when the raw files were parsed: **3.07× duplication**.
+`02_parse_moments.py` printed that factor to the console. The raw JSON is not
+committed, and no committed file keeps the factor, so it is not reproducible
+from committed files.
 
-Counting raw event frames would inflate every distance, duration, and average by
-roughly a factor of three. Frames are keyed on `(period, game_clock, player_id)` and
+Counting raw event rows as frames would inflate the frame count by that factor,
+and with it any duration or distance timed by counting frames. This pipeline
+times each step from the game clock instead, so an exact repeat of an instant
+gets a time step of zero and drops out: its distances and live minutes would
+not change, and Section 4's distance checks would not catch a skipped
+de-duplication. Frames are keyed on `(period, game_clock, player_id)` and
 de-duplicated on that key; `02_parse_moments.py` prints the factor it removed for
 every game rather than doing it silently.
 
-This is the single most common error in public analyses of this dataset, and
-Section 4 shows how it was caught.
+This is the single most common error in public analyses of this dataset.
+Section 4 explains which checks would and would not catch it.
 
 ### Other documented decisions
 
@@ -193,10 +200,11 @@ Convex hull area of the five offensive players, over 116,801 sampled frames:
 | Median | **529 sq ft** (95% interval 516 to 540) |
 | IQR | **370 – 708 sq ft** |
 
-The distribution is strongly right-skewed. For scale, a half court is 47 × 50 =
+The distribution is right-skewed. For scale, a half court is 47 × 50 =
 2,350 sq ft, so in these ten games the offense typically occupied only **about
-a fifth of the half court**. The long right tail is transition, where the five
-stretch across far more floor before the defense sets.
+a fifth of the half court**. The long right tail is likely transition, where the
+five stretch across far more floor before the defense sets; nothing here tags
+transition, so that reading is untested.
 
 ### C. The play-by-play join, and the clock-latency trap inside it
 
@@ -205,8 +213,8 @@ contained the most instructive artifact in the study.
 
 **Checking the possession heuristic.** Play-by-play labels possession at
 discrete moments: the shooting team had the ball before every shot, the
-charged team before every turnover. Naively sampling the heuristic ~1s before
-each event's clock produced **67% agreement, and 43% in one game, worse than
+charged team before every turnover. The naive join, sampling the heuristic one
+second before each event's logged clock, produced **67% agreement, and 43% in one game, worse than
 a coin flip.** The cause was not the heuristic: **play-by-play clocks trail the
 tracking clock by several seconds**, so a small lead lands inside the *next*
 possession. Sweeping the lead made agreement climb from 24% to 97% on the
@@ -245,15 +253,15 @@ numbers use (they label each sampled frame on its own, with no window vote).
 
 The per-game leads (2.5 to 6.0 s, in `output/possession_validation.csv`) are not precise measurements
 of each arena's delay: in every game, agreement stays within 2 points of its
-best across a band of leads at least 1.5 s wide (`output/lead_bands.csv`), so
+best across an unbroken band of leads at least 1 s wide (`output/lead_bands.csv`), so
 per-game calibration adds about one point over the single fixed lead, in-sample.
 
 Robustness of the constant-latency assumption: calibrating each half of each
 game separately moves the chosen lead in 8 of the 20 halves, by up
 to 3.5 s, and shot agreement at each half's best lead stays between
-94% and 100% (`output/lead_halves.csv`). The 2-second label window
-makes the calibration tolerant to that much drift. The assumption is
-approximate.
+94% and 100% (`output/lead_halves.csv`). The largest shift is wider
+than the 2-second label window, and nothing here tests how a single game-wide
+lead scores in the halves that moved, so the assumption is approximate.
 
 **Spacing at the moment of the shot.** With calibrated windows, <abbr title="Effective field-goal percentage: field-goal percentage with made threes counted 1.5x, putting twos and threes on one points scale.">eFG%</abbr> across
 spacing quartiles reads 50.0% / 45.0% / 45.7% / 47.2% from tightest to widest. Widest minus
@@ -261,16 +269,18 @@ tightest is −2.8 points (95% interval −9.2 to +5.0),
 not distinguishable from zero in this data: the data rule out a gain of more than about 5 points,
 but not a loss of up to about 9. The three-point-attempt share rises at every step
 (23.5% → 29.8%; widest minus tightest +6.3 points,
-95% interval +0.1 to +12.2, just above zero). So in these ten
-games, wider spacing went with more threes, and no efficiency gain shows.
+95% interval +0.0 to +12.2, at the edge of zero). Neither interval is
+adjusted for reporting two contrasts. So in these ten games, shots taken with
+wider spacing were more often threes, and no efficiency gain shows.
 The quartiles are cut on the same shots, and nothing adjusts for shot type,
-transition, or putbacks: wider spacing brings more threes, so shot mix alone
-could hide or create an efficiency difference. The instructive part: **the
-uncalibrated join produced a strong "wider = better shots" gradient
-(42% → 53%) that was an artifact of sampling spacing in the wrong
-window.** A junior analyst ships that chart; it survives review because it
-confirms what everyone already believes. `figures/fig3_spacing_vs_efg.png`
-shows the calibrated version and says so in the subtitle.
+transition, or putbacks: shots with wider spacing are more often threes, so
+shot mix alone could hide or create an efficiency difference. The instructive
+part: **the uncalibrated join produced a strong "wider = better shots" gradient
+(42% → 53%) that was mostly an artifact of sampling spacing in the
+wrong window** (calibrated, any gain is at most about 5 points). A junior
+analyst ships that chart; it survives review because it confirms what everyone
+already believes. `figures/fig3_spacing_vs_efg.png` shows the calibrated
+version and says so in the subtitle.
 <!-- /gen:findings -->
 
 ---
@@ -315,10 +325,15 @@ score above is the like-for-like check.
 
 `04_validate.py` exits non-zero if any of these drift outside tolerance.
 
-**This is also how the de-duplication bug would have been caught.** Skipping that
-step inflates distance ~3×, which would have shown up here as 6 miles per game
-against the league's 2.0: impossible to miss, and impossible to detect without an
-external reference.
+**What these checks would not catch: frames repeated exactly.** The raw archive
+repeats the same instants across overlapping event windows. This pipeline
+times each step from the game clock, so an exact repeat gets a time step of
+zero and drops out: a game's frames stacked three times give the same
+distances and live minutes (`tests/python/test_workload_duplicates.py`). If
+the de-duplication step were skipped and the repeats were exact, these
+distance checks would still pass. The inflation that step prevents applies
+to anything counted or timed by frames: the frame counts at the top, and any
+duration taken as frames times the frame interval.
 
 ### A statistic that did not survive: top speed
 
@@ -328,7 +343,8 @@ number is meaningless.
 **76% of players' observed maximum sits within 0.5 ft/s of the 25 ft/s glitch
 filter.** The statistic was measuring the threshold, not the athlete. Optical
 tracking produces occasional single-frame position jumps, and a maximum over ~40,000
-frames will find them every time.
+frames usually ends up at the filter: it does for 76% of the 102 player-games with
+20+ live minutes, and 66% of all 167 kept player-games.
 
 Top speed is therefore **not reported as a finding**. The 95th percentile
 (14.8 ft/s) is stable across players and games and is used instead. `max_speed`
@@ -378,7 +394,7 @@ whoever got the worst camera frame.
 ## 6. What this does and does not demonstrate
 
 **Does:** handling genuinely large spatiotemporal data (the frame and position
-counts at the top), finding and quantifying a 3× structural duplication trap,
+counts at the top), finding and removing a structural frame-duplication trap,
 computational geometry per frame, checking distance against the NBA's own box
 score for the same games, discarding a statistic that turned out to measure
 sensor noise, a cross-source join (tracking ↔ play-by-play) including

@@ -474,10 +474,16 @@ lead_bands <- function(sweep) {
     ungroup() |>
     select(game, best_lead_s = lead_s, best_rate = rate)
   same_clock <- sweep |> filter(lead_s == 0) |> select(game, same_clock_rate = rate)
+  # The band is the unbroken run of adjacent grid leads, around the best
+  # lead, whose rate is within NEAR_BEST of the best; a lead below the cut
+  # ends it (before November 29, 2026 it ran min to max with gaps allowed).
   sweep |>
     inner_join(best, by = "game") |>
-    filter(rate >= best_rate - NEAR_BEST) |>
+    arrange(game, lead_s) |>
     group_by(game) |>
+    mutate(near = rate >= best_rate - NEAR_BEST,
+           run = cumsum(near != lag(near, default = !first(near)))) |>
+    filter(run == run[lead_s == best_lead_s]) |>
     summarise(band_lo_s = min(lead_s), band_hi_s = max(lead_s), .groups = "drop") |>
     inner_join(best, by = "game") |>
     inner_join(same_clock, by = "game") |>

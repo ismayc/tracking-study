@@ -10,7 +10,7 @@ show it and every number quoted about it is read from a committed table:
   output/spacing_efg_quartiles_naive.csv
   output/lead_pooled.csv, output/lead_bands.csv
       pooled agreement at each lead, and each game's best lead with the
-      band of leads within 2 points of it
+      unbroken band of leads around it within 2 points of its best
       eFG% by spacing quartile with spacing sampled at the naive fixed lead
       (NAIVE_LEAD, the "about 1 s before each event's clock" join the README
       describes), the same computation 06 runs at the calibrated lead.
@@ -57,7 +57,8 @@ j = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(j)
 a3 = j._a3
 
-NAIVE_LEAD = 1.0       # s; the README's "about 1 s before each event's clock"
+NAIVE_LEAD = 1.0       # s; the naive join samples one second before the logged clock
+                       # (the same-clock join, lead 0, is a separate baseline)
 FRAME_STEP = 5         # keep every 5th frame (5 Hz) in the example strip
 BEFORE_S = 9.0         # strip starts this long before the stamp
 AFTER_S = 1.0          # and ends this long after it
@@ -146,10 +147,15 @@ NEAR_BEST = 0.02   # a lead is "near best" within 2 points of a game's best rate
 
 def lead_summaries(sw: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
     """From the sweep: pooled shot agreement at each lead (one offset for
-    every game), and each game's best lead with the band of leads whose
-    agreement is within NEAR_BEST of that best. The band shows how loosely
-    the data pin a game's offset: the chosen lead is the top of a broad
-    stretch, not a measured scorer latency."""
+    every game), and each game's best lead with the unbroken band of leads
+    around it whose agreement is within NEAR_BEST of that best. The band
+    shows how loosely the data pin a game's offset: the chosen lead is the
+    top of a broad stretch, not a measured scorer latency.
+
+    The band is the run of adjacent grid leads that contains the best lead,
+    so a lead that dips below the cut ends it. Until November 29, 2026 the
+    band ran from the smallest to the largest near-best lead with gaps
+    allowed, which made DEN at GSW's band 3 s wide instead of 1 s."""
     pooled = (sw.group_by("lead_s")
               .agg(shots_checked=pl.col("shots_checked").sum(),
                    shots_agree=pl.col("shots_agree").sum(),
@@ -163,8 +169,15 @@ def lead_summaries(sw: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
             .group_by("game", maintain_order=True).first()
             .select("game", best_lead_s="lead_s", best_rate="rate"))
     same_clock = sw.filter(pl.col("lead_s") == 0.0).select("game", same_clock_rate="rate")
-    bands = (sw.join(best, on="game")
-             .filter(pl.col("rate") >= pl.col("best_rate") - NEAR_BEST)
+    runs = (sw.join(best, on="game")
+            .sort(["game", "lead_s"])
+            .with_columns(near=pl.col("rate") >= pl.col("best_rate") - NEAR_BEST)
+            .with_columns(run=(pl.col("near") != pl.col("near").shift(1).over("game"))
+                          .fill_null(True).cast(pl.Int64).cum_sum().over("game")))
+    best_run = (runs.filter(pl.col("lead_s") == pl.col("best_lead_s"))
+                .select("game", best_run="run"))
+    bands = (runs.join(best_run, on="game")
+             .filter(pl.col("run") == pl.col("best_run"))
              .group_by("game")
              .agg(band_lo_s=pl.col("lead_s").min(), band_hi_s=pl.col("lead_s").max())
              .join(best, on="game").join(same_clock, on="game")

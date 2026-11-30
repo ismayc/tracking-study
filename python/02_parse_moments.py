@@ -12,9 +12,12 @@ One output row is one entity in one frame:
 THE DE-DUPLICATION STEP IS THE WHOLE POINT OF THIS FILE.
 
 SportVU logs are organized by play-by-play event, and consecutive events re-report
-overlapping windows of frames — the same instant appears in several events. Counting
-raw frames therefore inflates every distance, every duration, and every average by
-roughly 2-4x. Public analyses of this dataset get this wrong routinely.
+overlapping windows of frames: the same instant appears in several events. Counting
+raw frames therefore inflates frame counts, and any duration or distance timed by
+counting frames, by roughly 2-4x. (03_analysis.py times steps from the game clock,
+so an exact repeat gets dt = 0 and drops out; see
+tests/python/test_workload_duplicates.py.) Public analyses of this dataset get this
+wrong routinely.
 
 Frames are keyed on (period, game_clock, player_id) and de-duplicated on that key.
 The script reports the inflation factor it removed so the effect is visible rather

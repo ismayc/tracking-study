@@ -120,6 +120,14 @@ def pts(x: float, nd: int = 1, sign: bool = False) -> str:
     return s.replace("-", MINUS)
 
 
+def pts_floor(x: float, nd: int = 1) -> str:
+    """A lower interval bound in signed percentage points, rounded DOWN, so
+    a bound of +0.06 points prints +0.0 rather than a rounded-up +0.1 that
+    would claim more distance from zero than the data show."""
+    k = 10 ** nd
+    return pts(math.floor(x * 100 * k + 1e-9) / k / 100, nd, sign=True)
+
+
 def extras_numbers() -> dict[str, str]:
     """13_validation_extras.py's tables: held-out shots, abstentions, the
     ball-half baseline, and the per-half calibration."""
@@ -214,7 +222,7 @@ def findings_section() -> str:
     efg_zero = e_iv["lo"] < 0 < e_iv["hi"]
     efg_read = ("not distinguishable from zero in this data" if efg_zero
                 else "distinguishable from zero in this data")
-    share_read = ("just above zero" if 0 < s_iv["lo"] < 0.01 else
+    share_read = ("at the edge of zero" if 0 <= s_iv["lo"] < 0.01 else
                   "above zero" if s_iv["lo"] > 0 else
                   "not distinguishable from zero in this data")
 
@@ -257,10 +265,11 @@ Convex hull area of the five offensive players, over {s.height:,} sampled frames
 | Median | **{med_hull} sq ft** (95% interval {h_iv["lo"]:.0f} to {h_iv["hi"]:.0f}) |
 | IQR | **{q25:.0f} – {q75:.0f} sq ft** |
 
-The distribution is strongly right-skewed. For scale, a half court is 47 × 50 =
+The distribution is right-skewed. For scale, a half court is 47 × 50 =
 2,350 sq ft, so in these ten games the offense typically occupied only **about
-a fifth of the half court**. The long right tail is transition, where the five
-stretch across far more floor before the defense sets.
+a fifth of the half court**. The long right tail is likely transition, where the
+five stretch across far more floor before the defense sets; nothing here tags
+transition, so that reading is untested.
 
 ### C. The play-by-play join, and the clock-latency trap inside it
 
@@ -269,8 +278,8 @@ contained the most instructive artifact in the study.
 
 **Checking the possession heuristic.** Play-by-play labels possession at
 discrete moments: the shooting team had the ball before every shot, the
-charged team before every turnover. Naively sampling the heuristic ~1s before
-each event's clock produced **{pv["naive_rate"]} agreement, and {pv["naive_min"]} in one game, worse than
+charged team before every turnover. The naive join, sampling the heuristic one
+second before each event's logged clock, produced **{pv["naive_rate"]} agreement, and {pv["naive_min"]} in one game, worse than
 a coin flip.** The cause was not the heuristic: **play-by-play clocks trail the
 tracking clock by several seconds**, so a small lead lands inside the *next*
 possession. Sweeping the lead made agreement climb from {pv["worst_same"]} to {pv["worst_best"]} on the
@@ -309,15 +318,15 @@ numbers use (they label each sampled frame on its own, with no window vote).
 
 The per-game leads ({pv["lead_range"]} s, in `output/possession_validation.csv`) are not precise measurements
 of each arena's delay: in every game, agreement stays within 2 points of its
-best across a band of leads at least {pv["band_min"]} s wide (`output/lead_bands.csv`), so
+best across an unbroken band of leads at least {pv["band_min"]} s wide (`output/lead_bands.csv`), so
 per-game calibration adds about one point over the single fixed lead, in-sample.
 
 Robustness of the constant-latency assumption: calibrating each half of each
 game separately moves the chosen lead in {pv["half_moved"]} of the {pv["half_n"]} halves, by up
 to {pv["half_max_shift"]} s, and shot agreement at each half's best lead stays between
-{pv["half_lo"]} and {pv["half_hi"]} (`output/lead_halves.csv`). The 2-second label window
-makes the calibration tolerant to that much drift. The assumption is
-approximate.
+{pv["half_lo"]} and {pv["half_hi"]} (`output/lead_halves.csv`). The largest shift is wider
+than the 2-second label window, and nothing here tests how a single game-wide
+lead scores in the halves that moved, so the assumption is approximate.
 
 **Spacing at the moment of the shot.** With calibrated windows, eFG% across
 spacing quartiles reads {efg_list} from tightest to widest. Widest minus
@@ -325,16 +334,18 @@ tightest is {pts(e_iv["estimate"], sign=True)} points (95% interval {pts(e_iv["l
 {efg_read}: the data rule out a gain of more than about {pts(e_iv["hi"], 0)} points,
 but not a loss of up to about {pts(-e_iv["lo"], 0)}. The three-point-attempt share {rises}
 ({share_lo} → {share_hi}; widest minus tightest {pts(s_iv["estimate"], sign=True)} points,
-95% interval {pts(s_iv["lo"], sign=True)} to {pts(s_iv["hi"], sign=True)}, {share_read}). So in these ten
-games, wider spacing went with more threes, and no efficiency gain shows.
+95% interval {pts_floor(s_iv["lo"])} to {pts(s_iv["hi"], sign=True)}, {share_read}). Neither interval is
+adjusted for reporting two contrasts. So in these ten games, shots taken with
+wider spacing were more often threes, and no efficiency gain shows.
 The quartiles are cut on the same shots, and nothing adjusts for shot type,
-transition, or putbacks: wider spacing brings more threes, so shot mix alone
-could hide or create an efficiency difference. The instructive part: **the
-uncalibrated join produced a strong "wider = better shots" gradient
-({naive_lo} → {naive_hi}) that was an artifact of sampling spacing in the wrong
-window.** A junior analyst ships that chart; it survives review because it
-confirms what everyone already believes. `figures/fig3_spacing_vs_efg.png`
-shows the calibrated version and says so in the subtitle."""
+transition, or putbacks: shots with wider spacing are more often threes, so
+shot mix alone could hide or create an efficiency difference. The instructive
+part: **the uncalibrated join produced a strong "wider = better shots" gradient
+({naive_lo} → {naive_hi}) that was mostly an artifact of sampling spacing in the
+wrong window** (calibrated, any gain is at most about {pts(e_iv["hi"], 0)} points). A junior
+analyst ships that chart; it survives review because it confirms what everyone
+already believes. `figures/fig3_spacing_vs_efg.png` shows the calibrated
+version and says so in the subtitle."""
 
 
 def validation_section() -> str:
@@ -349,6 +360,7 @@ def validation_section() -> str:
     sub = w.filter(pl.col("live_minutes") >= MIN_LIVE_MINUTES)
     med_max = f"{sub['max_speed'].median():.1f}"
     near_cap = f"{(sub['max_speed'] >= 24.5).mean():.0%}"
+    near_cap_all = f"{(w['max_speed'] >= 24.5).mean():.0%}"
     frames_scale = f"~{int(round(sub['frames'].median() / 10000)) * 10000:,}"
     p95 = f"{sub['p95_speed'].median():.1f}"
 
@@ -399,10 +411,15 @@ score above is the like-for-like check.
 
 `04_validate.py` exits non-zero if any of these drift outside tolerance.
 
-**This is also how the de-duplication bug would have been caught.** Skipping that
-step inflates distance ~3×, which would have shown up here as {dist["official"] * 3:.0f} miles per game
-against the league's {dist["official"]:.1f}: impossible to miss, and impossible to detect without an
-external reference.
+**What these checks would not catch: frames repeated exactly.** The raw archive
+repeats the same instants across overlapping event windows. This pipeline
+times each step from the game clock, so an exact repeat gets a time step of
+zero and drops out: a game's frames stacked three times give the same
+distances and live minutes (`tests/python/test_workload_duplicates.py`). If
+the de-duplication step were skipped and the repeats were exact, these
+distance checks would still pass. The inflation that step prevents applies
+to anything counted or timed by frames: the frame counts at the top, and any
+duration taken as frames times the frame interval.
 
 ### A statistic that did not survive: top speed
 
@@ -412,7 +429,8 @@ number is meaningless.
 **{near_cap} of players' observed maximum sits within 0.5 ft/s of the 25 ft/s glitch
 filter.** The statistic was measuring the threshold, not the athlete. Optical
 tracking produces occasional single-frame position jumps, and a maximum over {frames_scale}
-frames will find them every time.
+frames usually ends up at the filter: it does for {near_cap} of the {sub.height} player-games with
+20+ live minutes, and {near_cap_all} of all {w.height} kept player-games.
 
 Top speed is therefore **not reported as a finding**. The 95th percentile
 ({p95} ft/s) is stable across players and games and is used instead. `max_speed`

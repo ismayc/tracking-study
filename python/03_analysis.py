@@ -261,9 +261,18 @@ def main() -> int:
     fig.update_yaxes(autorange="reversed", tickfont=dict(size=10))
     save(fig, "fig1_distance_covered")
 
+    fig2(spacing)
+
+    print(f"\nWrote {OUT} and {FIG}")
+    return 0
+
+
+def fig2(spacing: pl.DataFrame) -> None:
+    """The spacing histogram, from the spacing table alone, so it can be
+    redrawn from output/spacing_frames.csv without recomputing hulls."""
     fig = go.Figure(layout=base_layout(
-        "Offensive spacing is tightly concentrated",
-        "Convex hull area of the five offensive players, 5 Hz samples",
+        "Offensive spacing is right-skewed",
+        "Convex hull area of the five offensive players, every 5th possession-labeled frame",
         "Hull area (square feet)", "Share of frames"))
     fig.add_trace(go.Histogram(
         marker_line=dict(color='white', width=1),
@@ -276,9 +285,6 @@ def main() -> int:
                        xshift=6, text=f"median {med:.0f} sq ft",
                        showarrow=False, font=dict(color=ORANGE, size=12))
     save(fig, "fig2_spacing_distribution")
-
-    print(f"\nWrote {OUT} and {FIG}")
-    return 0
 
 
 if __name__ == "__main__":

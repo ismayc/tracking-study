@@ -44,7 +44,7 @@ clock, up to 43 seconds at the start of a period, so their players'
 distances came out short. The workload numbers and this chart now use the
 other eight games. The match with the league held with or without them.
 
-{{fig:fig1_distance_covered|Distance covered per game, recomputed from raw frames against the NBA's published aggregates. This figure earns the study its license to say anything else: if the reconstruction disagreed with the league's own numbers, nothing downstream would be worth reading.}}
+{{fig:fig1_distance_covered|The twelve longest live-play distances by a single player in a game, recomputed from raw frames. The chart shows no NBA reference; the check is the one described above: per minute, this distance chain matches the NBA's tracking box score for the same games.}}
 
 <div class="eyebrow beat">The trap</div>
 
@@ -53,8 +53,8 @@ other eight games. The match with the league held with or without them.
 The interesting work begins when tracking meets play-by-play, because
 that join is what turns anonymous coordinates into *possessions*: who had
 the ball, which direction they were attacking, what happened next. The
-naive join matches each play-by-play event to the tracking frame with the
-same game clock. On the worst of the ten games, that naive join agreed
+simplest join matches each play-by-play event to the tracking frame with the
+same game clock. On the worst of the ten games, that same-clock join agreed
 with a possession-direction heuristic just 24% of the time: worse than a
 coin flip, on a binary label.
 
@@ -80,14 +80,14 @@ tested.
 
 Those per-game offsets, 2.5 to 6.0 seconds, are not precise measurements of
 each arena's delay. In every game, agreement stays within 2 points of its
-best across a band of offsets at least 1.5 seconds wide, so the chosen
+best across an unbroken band of offsets at least 1 second wide, so the chosen
 offset is the top of a broad stretch, not a sharp peak.
 
 {{svg:dg2_lead_sweep|Shot agreement for every game as the window moves earlier, half a second at a time. At the stamp, agreement is below half in every game. It climbs steeply, then levels off, so each game's chosen lead (dots) is the highest point of a broad, nearly flat stretch rather than a sharp peak.}}
 
 <div class="eyebrow beat">The payoff</div>
 
-## In ten games, wider spacing tilted the shot mix toward threes, with no clear efficiency gain
+## In ten games, shots taken with wider spacing were more often threes, with no clear efficiency gain
 
 Here is why that matters beyond hygiene, and why the third figure is the
 one to linger on. With calibrated windows, effective field-goal percentage
@@ -96,21 +96,23 @@ tightest to widest. The widest quarter minus the tightest is −2.8 points,
 with a 95% interval of −9.2 to +5.0 points when whole games are resampled:
 not distinguishable from zero in this data, and too wide to rule out a real
 loss or a modest gain. The share of threes rises steadily (23.5% to 29.8%,
-a gap of +6.3 points with an interval of +0.1 to +12.2), just clear of zero.
+a gap of +6.3 points with an interval of +0.0 to +12.2), at the edge of zero.
+Neither interval is adjusted for reporting two comparisons.
 Nothing here adjusts for shot type, transition, or putbacks, and more threes
-alone can move efficiency. But run the same analysis with the naive,
-uncalibrated join and you get a publication-ready "wider spacing = better
-shooting" rise from 42% to 53%: **entirely an
-artifact of sampling the floor at the wrong moment**. A junior analyst
+alone can move efficiency. But run the same analysis with the naive join one
+second before the logged clock and you get a publication-ready "wider spacing = better
+shooting" rise from 42% to 53%: **mostly an
+artifact of sampling the floor at the wrong moment**. Calibrated, any gain
+is at most about 5 points. A junior analyst
 would have shipped it; a coaching staff might have acted on it.
 
 Spacing here is one measured quantity: the floor area the five attackers enclose.
 
 {{svg:dg3_spacing_court|What the spacing number measures, on two real frames from the same game: the area inside a band stretched around the five players on offense. The left frame sits near the average of the tightest quarter of shots, the right one near the widest quarter.}}
 
-{{fig:fig3_spacing_vs_efg|Shooting efficiency by spacing quartile, with spacing measured two ways. Blue: the calibrated join, with no clear trend. Gray: the naive join, which samples the floor one second before the logged clock and shows a rise from 42% to 53% that is an artifact. One figure, two joins, opposite conclusions: the argument for clock calibration in a single image.}}
+{{fig:fig3_spacing_vs_efg|Shooting efficiency by spacing quartile, with spacing measured two ways. Blue: the calibrated join, with no clear trend. Gray: the naive join, which samples the floor one second before the logged clock and shows a rise from 42% to 53% that is mostly an artifact. One figure, two joins, opposite conclusions: the argument for clock calibration in a single image.}}
 
-{{fig:fig2_spacing_distribution|The distribution of team spacing across all frames: the raw material behind the quartile analysis, and the context for how much (or little) spacing actually varies possession to possession.}}
+{{fig:fig2_spacing_distribution|The distribution of offensive spacing, sampled at every fifth possession-labeled frame. It is right-skewed, with a long tail of much wider floor. This is the raw material behind the quartile analysis, and the context for how much spacing varies from moment to moment.}}
 
 <div class="eyebrow beat">The modern era</div>
 
@@ -121,8 +123,8 @@ stop in 2015-16, but the league still publishes vendor-computed tracking
 aggregates every season. The same pipeline discipline extends to them:
 thirteen seasons of official distance and speed, 2013-14 through
 2025-26, harvested at player and team level. A reconciliation gate holds
-the two tables together, and they agree to about one part in a hundred
-thousand, every season.
+the two tables together, and they agree to within four parts in a hundred
+thousand in every season.
 
 {{fig:fig4_modern_movement|How far a team runs per game, every season of the tracking era. This figure is what keeps a decade-old raw sample honest: today's teams cover about 6% more ground than in 2015-16, and 2025-26 is the fastest season on record by average speed. Any workload claim built on the raw frames needs this context, and now it is measured rather than assumed.}}
 
