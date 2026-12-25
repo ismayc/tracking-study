@@ -192,9 +192,10 @@ totals, spacing, and the play-by-play join. `09_frame_coverage.py` gates every
 game on clock coverage, and `output/frame_coverage.csv` lists each period. The
 rule: a game's frames must cover at least 85% of its game clock, every
 period at least 75%, and every period must start within 30 seconds of
-its full clock. The 8 kept games pass that rule but are not complete either:
-they miss up to 10% of their game clock, and up to 23 seconds at a period
-start, so the workload distances here understate a full game's (Section 4).
+its full clock. The 8 kept games pass that rule, but 7 of them still miss
+some clock: up to 10% of their game clock, and up to 23 seconds at a period
+start, so their workload distances understate a full game's (Section 4).
+Only DEN at GSW has frames for its full clock.
 `10_trackv3_check.py` gates every kept player-game against that box score
 (`output/trackv3_comparison.csv`, one row each, and `output/trackv3_games.csv`).
 
@@ -374,14 +375,14 @@ whoever got the worst camera frame.
 ## 5. Limitations
 
 1. **The data is 2015-16.** Ten seasons stale, pre-dating the pace-and-space peak.
-   Nothing here should be read as describing current NBA basketball. No public raw
-   tracking exists for recent seasons.
+   Nothing here should be read as describing current NBA basketball. This study
+   found no public raw tracking for any later season.
 2. **Ten games, early January 2016.** Chosen deterministically (alphabetically first
    in the archive) for reproducibility. Not a random sample of the season, so
    team-level numbers are not league-representative, and the per-game clock
    offsets describe these ten arenas only. Two of the ten miss too much of
-   their game clock and are left out of the workload numbers; the other eight
-   also miss some clock, so their distances understate a full game (see
+   their game clock and are left out of the workload numbers; 7 of the other
+   8 also miss some clock, so their distances understate a full game (see
    Finding A).
 3. **Possession is a heuristic.** Its 2-second window vote agrees with the
    play-by-play on 97.6% of shots in-sample (the leads were tuned on those

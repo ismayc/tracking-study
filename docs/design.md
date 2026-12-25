@@ -62,3 +62,26 @@ tables before any edit.
    (`data/moments/`).
 5. **NIT: "nine seasons stale".** Done: "ten seasons stale" in README
    section 1 and Limitation 1 (2016-17 through 2025-26 have all finished).
+
+### Second review fixes, round 2
+
+A checker reviewed the round-one fixes against `output/` and found three
+problems, each confirmed before any edit.
+
+1. **Fix 2 swapped one overclaim for another.** It said all eight kept
+   games miss clock and understate distance. DEN at GSW covers its full
+   clock (`output/frame_coverage.csv`: 1.0066 of expected frames, no late
+   period start) and its distance ratio is 1.007 (`output/trackv3_games.csv`).
+   Done: README Finding A and Limitation 2 (generator, which now counts the
+   short games and names the full one), the story correction, the BRIEF,
+   and the `10_trackv3_check.py` docstring now say seven of the eight miss
+   some clock, and DEN at GSW misses none.
+2. **README Limitation 1 still stated "No public raw tracking exists for
+   recent seasons" as fact.** `DATA_SOURCES.md` marks it unverified. Done:
+   it now says "This study found no public raw tracking for any later
+   season", the story's wording.
+3. **The SportVU tooltip says 2013-16, but SportVU ran through 2016-17.**
+   The tooltip text is owned by the shared glossary in
+   `basketball-analysis-tools/glossary.py`, which this repo does not
+   commit. Not done here: the glossary edit is listed for Chester, then a
+   `glossary.py --sync` updates this README.

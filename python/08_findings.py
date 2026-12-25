@@ -194,13 +194,17 @@ def excluded_numbers(w_all: pl.DataFrame) -> dict[str, str]:
     missing = (1 - per_game["distinct"]).sort()
     tv = pl.read_csv(OUT / "trackv3_games.csv").filter(pl.col("game").is_in(out))
     short = (1 - tv["dist_ratio"]).sort()
-    # The kept games pass the gate but are not complete either.
+    # The kept games pass the gate; most of them still miss some clock.
     kc = pl.read_csv(OUT / "frame_coverage.csv").filter(~pl.col("game").is_in(out))
     kept_cov = kc.group_by("game").agg(pl.col("distinct").sum() / pl.col("expected").sum())
+    full = sorted(" at ".join(g.split(".")[3::2])
+                  for g in kept_cov.filter(pl.col("distinct") >= 1)["game"])
     return {"miss_lo": f"{missing[0]:.0%}", "miss_hi": f"{missing[-1]:.0%}",
             "max_gap": f"{fc['start_gap'].max():.0f}",
             "short_lo": f"{short[0]:.0%}", "short_hi": f"{short[-1]:.0%}",
             "n_kept": f"{kept_cov.height}",
+            "n_kept_short": f"{kept_cov.height - len(full)}",
+            "full_games": " and ".join(full),
             "kept_miss_hi": f"{1 - kept_cov['distinct'].min():.0%}",
             "kept_gap_hi": f"{math.ceil(kc['start_gap'].max())}",
             "game_min": f"{FC.GAME_MIN:.0%}", "period_min": f"{FC.PERIOD_MIN:.0%}",
@@ -270,9 +274,10 @@ totals, spacing, and the play-by-play join. `09_frame_coverage.py` gates every
 game on clock coverage, and `output/frame_coverage.csv` lists each period. The
 rule: a game's frames must cover at least {ex["game_min"]} of its game clock, every
 period at least {ex["period_min"]}, and every period must start within {ex["gap_max"]} seconds of
-its full clock. The {ex["n_kept"]} kept games pass that rule but are not complete either:
-they miss up to {ex["kept_miss_hi"]} of their game clock, and up to {ex["kept_gap_hi"]} seconds at a period
-start, so the workload distances here understate a full game's (Section 4).
+its full clock. The {ex["n_kept"]} kept games pass that rule, but {ex["n_kept_short"]} of them still miss
+some clock: up to {ex["kept_miss_hi"]} of their game clock, and up to {ex["kept_gap_hi"]} seconds at a period
+start, so their workload distances understate a full game's (Section 4).
+Only {ex["full_games"]} has frames for its full clock.
 `10_trackv3_check.py` gates every kept player-game against that box score
 (`output/trackv3_comparison.csv`, one row each, and `output/trackv3_games.csv`).
 
@@ -476,18 +481,19 @@ whoever got the worst camera frame."""
 def limitations_section() -> str:
     pv = possession_numbers()
     e_iv = interval("efg_widest_minus_tightest")
+    ex = excluded_numbers(pl.read_csv(OUT / "player_workload.csv"))
     return f"""\
 ## 5. Limitations
 
 1. **The data is 2015-16.** Ten seasons stale, pre-dating the pace-and-space peak.
-   Nothing here should be read as describing current NBA basketball. No public raw
-   tracking exists for recent seasons.
+   Nothing here should be read as describing current NBA basketball. This study
+   found no public raw tracking for any later season.
 2. **Ten games, early January 2016.** Chosen deterministically (alphabetically first
    in the archive) for reproducibility. Not a random sample of the season, so
    team-level numbers are not league-representative, and the per-game clock
    offsets describe these ten arenas only. Two of the ten miss too much of
-   their game clock and are left out of the workload numbers; the other eight
-   also miss some clock, so their distances understate a full game (see
+   their game clock and are left out of the workload numbers; {ex["n_kept_short"]} of the other
+   {ex["n_kept"]} also miss some clock, so their distances understate a full game (see
    Finding A).
 3. **Possession is a heuristic.** Its 2-second window vote agrees with the
    play-by-play on {pv["fga_rate"]} of shots in-sample (the leads were tuned on those

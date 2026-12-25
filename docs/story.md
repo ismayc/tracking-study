@@ -44,10 +44,10 @@ clock, up to 43 seconds at the start of a period, so their players'
 distances came out short. A game now stays in the workload numbers only if
 its frames cover at least 85% of its game clock, every period at least 75%,
 and every period starts within 30 seconds of its full clock. The other
-eight games pass, and the workload numbers and this chart use them. They are
-not complete either: they miss up to 10% of their game clock, and up to 23
-seconds at the start of a period, so their distances are a floor for a full
-game. That is why the match with the box score is per minute: a game's
+eight games pass, and the workload numbers and this chart use them. Seven of
+them still miss some clock: up to 10% of their game clock, and up to 23
+seconds at the start of a period, so their distances fall short of a full
+game. Only DEN at GSW has frames for its full clock. That is why the match with the box score is per minute: a game's
 missing frames cut its distance and its minutes alike. The match with the
 league held with or without the two games.
 

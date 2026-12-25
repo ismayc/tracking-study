@@ -24,9 +24,10 @@ player_workload.csv counts only clock-running time that has frames, so
 live_minutes is below off_min by the share of the game clock with no
 tracking frames. Per game, minute_ratio in trackv3_games.csv tracks the
 frame coverage in frame_coverage.csv (NYK at CHI: 0.896 against 0.899), and
-the kept games miss up to 10 percent of the clock. dist_miles is
-correspondingly lower, so the distance and minutes ratios run below 1 and
-the workload distances understate a full game. (An earlier version of this
+seven of the eight kept games miss up to 10 percent of the clock (DEN at
+GSW misses none). In those seven, dist_miles is correspondingly lower, so
+the distance and minutes ratios run below 1 and the workload distances
+understate a full game. (An earlier version of this
 docstring blamed dead-ball time; off_min holds none, see above.) Distance
 PER LIVE MINUTE is not affected by missing frames: the pace ratio
 

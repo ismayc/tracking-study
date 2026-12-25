@@ -12,7 +12,7 @@ From 25-frames-per-second camera data across 10 games:
   running**, at an average speed around 4.2 mph. Per minute, that distance
   agrees with the NBA's own tracking box score for the same games (the box
   score's per-game total runs a little higher because the camera data miss
-  part of each game's clock, so our per-game miles are a floor). That checks the distance processing, not the
+  part of the clock in seven of the eight games, so our per-game miles run low). That checks the distance processing, not the
   possession or spacing numbers, which are checked against the play-by-play.
 - Don't trust "top speed" leaderboards from tracking data. The cameras
   occasionally glitch a player's position between frames, and a maximum over
