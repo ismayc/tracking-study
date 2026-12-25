@@ -46,6 +46,13 @@ except ImportError:  # tools repo not checked out next door: replicate
     def strip_abbr(text: str) -> str:
         return _ABBR.sub(r"\1", text)
 
+import importlib.util
+
+_spec = importlib.util.spec_from_file_location(
+    "frame_coverage", Path(__file__).resolve().parent / "09_frame_coverage.py")
+FC = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(FC)  # the coverage gate's thresholds, named in the README
+
 MPH_PER_FTS = 3600 / 5280
 MINUS = "−"  # the README's tables use a true minus sign
 MIN_LIVE_MINUTES = 20
@@ -187,9 +194,17 @@ def excluded_numbers(w_all: pl.DataFrame) -> dict[str, str]:
     missing = (1 - per_game["distinct"]).sort()
     tv = pl.read_csv(OUT / "trackv3_games.csv").filter(pl.col("game").is_in(out))
     short = (1 - tv["dist_ratio"]).sort()
+    # The kept games pass the gate but are not complete either.
+    kc = pl.read_csv(OUT / "frame_coverage.csv").filter(~pl.col("game").is_in(out))
+    kept_cov = kc.group_by("game").agg(pl.col("distinct").sum() / pl.col("expected").sum())
     return {"miss_lo": f"{missing[0]:.0%}", "miss_hi": f"{missing[-1]:.0%}",
             "max_gap": f"{fc['start_gap'].max():.0f}",
-            "short_lo": f"{short[0]:.0%}", "short_hi": f"{short[-1]:.0%}"}
+            "short_lo": f"{short[0]:.0%}", "short_hi": f"{short[-1]:.0%}",
+            "n_kept": f"{kept_cov.height}",
+            "kept_miss_hi": f"{1 - kept_cov['distinct'].min():.0%}",
+            "kept_gap_hi": f"{math.ceil(kc['start_gap'].max())}",
+            "game_min": f"{FC.GAME_MIN:.0%}", "period_min": f"{FC.PERIOD_MIN:.0%}",
+            "gap_max": f"{FC.START_GAP_MAX:.0f}"}
 
 
 def findings_section() -> str:
@@ -252,7 +267,12 @@ arena. With {n_kept} games here (and 10 elsewhere), the intervals are rough.
 {ex["miss_hi"]} of their game clock, up to {ex["max_gap"]} seconds at a period start. They
 are now left out of every workload number; they still count toward the frame
 totals, spacing, and the play-by-play join. `09_frame_coverage.py` gates every
-game on clock coverage, and `output/frame_coverage.csv` lists each period.
+game on clock coverage, and `output/frame_coverage.csv` lists each period. The
+rule: a game's frames must cover at least {ex["game_min"]} of its game clock, every
+period at least {ex["period_min"]}, and every period must start within {ex["gap_max"]} seconds of
+its full clock. The {ex["n_kept"]} kept games pass that rule but are not complete either:
+they miss up to {ex["kept_miss_hi"]} of their game clock, and up to {ex["kept_gap_hi"]} seconds at a period
+start, so the workload distances here understate a full game's (Section 4).
 `10_trackv3_check.py` gates every kept player-game against that box score
 (`output/trackv3_comparison.csv`, one row each, and `output/trackv3_games.csv`).
 
@@ -305,7 +325,9 @@ no nearest-player logic, scored with the same windows and leads
 (`output/baseline_ball_half.csv`; the side each team attacks is read from
 the shots, a small advantage to the baseline). Over that baseline, the
 heuristic adds {pv["gain_shots"]} points on shots ({pv["gain_shots_iv"]}) and {pv["gain_to"]} on
-turnovers ({pv["gain_to_iv"]}). The window gives no label to {pv["fga_drop"]} of the
+turnovers ({pv["gain_to_iv"]}). Both sides use the leads tuned for the heuristic on
+each game's own shots, so the shot gain is in-sample; the turnover gain uses
+events that never chose a lead. The window gives no label to {pv["fga_drop"]} of the
 {pv["fga_events"]} field-goal attempts ({pv["fga_drop_pct"]}) and {pv["to_drop"]} of the {pv["to_events"]} turnovers
 (too few labeled frames, or an even split); counting those as misses gives
 {pv["fga_as_miss"]} and {pv["to_as_miss"]} (`output/possession_abstentions.csv`).
@@ -370,6 +392,12 @@ def validation_section() -> str:
     same = c.filter(pl.col("in_workload") & (pl.col("live_minutes") >= MIN_LIVE_MINUTES))
     pace = c.filter(pl.col("in_workload") & (pl.col("off_min") >= 5))
     short = (1 - same["dist_ratio"].median()) * 100
+    # Official minutes per game: one value for every regulation game, or the
+    # sentence about game-clock time below is wrong.
+    tg = pl.read_csv(OUT / "trackv3_games.csv")
+    reg = tg.filter(pl.col("off_min") < 500)["off_min"].round(1).unique()
+    assert reg.len() == 1, f"regulation games disagree on official minutes: {reg.to_list()}"
+    reg_min = float(reg[0])
 
     return f"""\
 ## 4. Validation
@@ -381,10 +409,14 @@ for these exact games, computed by the vendor from the same SportVU feed.
 For the same {same.height} player-games (20+ live minutes, {same["game"].n_unique()} games), it gives a
 median of {same["off_dist"].median():.2f} miles in {same["off_min"].median():.1f} official minutes, against this
 pipeline's {same["dist_miles"].median():.2f} miles in {same["live_minutes"].median():.1f} live minutes: a median
-distance ratio of {same["dist_ratio"].median():.2f}. The pipeline counts live play only
-(clock running), and the box score includes dead-ball movement, so distance
-runs about {short:.0f}% short by design. Distance per minute removes that
-difference: the median pace ratio over the {pace.height} kept player-games with 5+
+distance ratio of {same["dist_ratio"].median():.2f}. Official minutes are game-clock time (they sum
+to {reg_min:.0f} in every regulation game, ten players times 48 minutes), so the gap is
+not dead-ball time. It is missing frames: the pipeline counts only clock time
+that has tracking frames, and each game's minute ratio tracks its frame
+coverage (`output/trackv3_games.csv`, `output/frame_coverage.csv`; see
+Finding A). Distance runs about {short:.0f}% short at the median for that reason, so
+the {same["dist_miles"].median():.2f}-mile workload median understates a full game. Distance per minute
+removes the gap: the median pace ratio over the {pace.height} kept player-games with 5+
 official minutes is {pace["pace_ratio"].median():.2f}, and `10_trackv3_check.py` gates every one
 of them.
 
@@ -398,7 +430,7 @@ label or the spacing hull; those rest only on the play-by-play join
 The NBA also publishes season aggregates through
 `LeagueDashPtStats(pt_measure_type="SpeedDistance")` for 2015-16. The medians
 below compare different quantities: live minutes in single games here,
-against season averages of court time (dead balls included) for players with
+against season averages of minutes on the game clock for players with
 20+ minutes per game. The close match therefore comes partly from those
 population differences, and is closer than the quantities warrant; the box
 score above is the like-for-like check.
@@ -447,14 +479,16 @@ def limitations_section() -> str:
     return f"""\
 ## 5. Limitations
 
-1. **The data is 2015-16.** Nine seasons stale, pre-dating the pace-and-space peak.
+1. **The data is 2015-16.** Ten seasons stale, pre-dating the pace-and-space peak.
    Nothing here should be read as describing current NBA basketball. No public raw
    tracking exists for recent seasons.
 2. **Ten games, early January 2016.** Chosen deterministically (alphabetically first
    in the archive) for reproducibility. Not a random sample of the season, so
    team-level numbers are not league-representative, and the per-game clock
-   offsets describe these ten arenas only. Two of the ten have
-   incomplete frames and are left out of the workload numbers (see Finding A).
+   offsets describe these ten arenas only. Two of the ten miss too much of
+   their game clock and are left out of the workload numbers; the other eight
+   also miss some clock, so their distances understate a full game (see
+   Finding A).
 3. **Possession is a heuristic.** Its 2-second window vote agrees with the
    play-by-play on {pv["fga_rate"]} of shots in-sample (the leads were tuned on those
    shots), {pv["logo_rate"]} with each game's lead chosen on the other nine games, and

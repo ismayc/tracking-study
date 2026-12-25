@@ -2,7 +2,8 @@
 2013-14 through 2025-26.
 
 The raw-frames half of this study is frozen in 2015-16 because the league
-has released no raw tracking since. The aggregate half is not frozen:
+has released no public raw tracking for a later season that this study
+found (DATA_SOURCES.md). The aggregate half is not frozen:
 `LeagueDashPtStats(pt_measure_type="SpeedDistance")` publishes
 vendor-computed distance and speed for every season of the tracking era,
 SportVU through Hawk-Eye. This script harvests all thirteen seasons at

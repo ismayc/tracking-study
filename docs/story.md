@@ -12,7 +12,7 @@ defused it.
 <div class="tiles">
 <div class="tile"><div class="label">Clock offset</div>
 <div class="value">4<small> s</small></div>
-<div class="sub">One offset for every game: shifting the join 4 seconds earlier lifts agreement to 96.6%.</div></div>
+<div class="sub">One offset for every game: shifting the join 4 seconds earlier lifts agreement to 96.6% (in-sample: the best single offset over the same shots).</div></div>
 <div class="tile"><div class="label">Join agreement</div>
 <div class="value">24% &rarr; 97%</div>
 <div class="sub">The worst game, PHI at LAL: the same-clock join versus the same game at its calibrated offset.</div></div>
@@ -32,7 +32,7 @@ Start with the part that builds trust. Before asking the tracking data
 anything new, the pipeline asks it something the NBA has already answered:
 how far do players run? Distance covered, recomputed frame-by-frame from
 raw coordinates, matches the NBA's own tracking box score for the same
-games once dead-ball movement is allowed for, and sits close to the
+games per minute played, and sits close to the
 league's published season aggregates. That check comes first because the
 coordinates have to be right before anything else can be. It checks
 distance only: the possession label and the spacing numbers are checked
@@ -41,8 +41,15 @@ separately, against the play-by-play.
 **Correction, October 19, 2026.** A per-game check against the NBA's own
 tracking box score found two of the ten games missing stretches of game
 clock, up to 43 seconds at the start of a period, so their players'
-distances came out short. The workload numbers and this chart now use the
-other eight games. The match with the league held with or without them.
+distances came out short. A game now stays in the workload numbers only if
+its frames cover at least 85% of its game clock, every period at least 75%,
+and every period starts within 30 seconds of its full clock. The other
+eight games pass, and the workload numbers and this chart use them. They are
+not complete either: they miss up to 10% of their game clock, and up to 23
+seconds at the start of a period, so their distances are a floor for a full
+game. That is why the match with the box score is per minute: a game's
+missing frames cut its distance and its minutes alike. The match with the
+league held with or without the two games.
 
 {{fig:fig1_distance_covered|The twelve longest live-play distances by a single player in a game, recomputed from raw frames. The chart shows no NBA reference; the check is the one described above: per minute, this distance chain matches the NBA's tracking box score for the same games.}}
 
@@ -65,8 +72,9 @@ clock by several seconds**. The likely cause is a person at the scorer's
 table logging each event after it happens (an offset in the tracking feed's
 own clock would look the same in this data). Either way, an uncorrected join
 lands events inside the *next* possession. Moving the join earlier fixes it.
-One offset of 4 seconds for every game lifts shot agreement to 96.6%.
-Choosing each game's best offset on its own shots reaches 97.6% on 1,621
+One offset of 4 seconds for every game lifts shot agreement to 96.6%, but
+that offset is the best single one over all ten games' shots, so it is
+in-sample too. Choosing each game's best offset on its own shots reaches 97.6% on 1,621
 shot events, but that figure is in-sample: the offset was tuned on those
 shots. Choosing each game's offset from the other nine games instead gives
 95.9%, and the 232 turnovers, which never chose an offset, agree 94.0%.
@@ -74,7 +82,9 @@ shots. Choosing each game's offset from the other nine games instead gives
 For scale, a trivial rule that gives the ball to whichever team attacks the
 half of the court it is in scores 91.0% on shots and 81.5% on turnovers, so
 the nearest-player heuristic adds 6.6 points on shots and 12.5 on
-turnovers. Shots and turnovers both happen inside an established possession,
+turnovers. Both sides of that comparison use the offsets tuned on each
+game's own shots, so the shot gain is in-sample; the turnovers never chose
+an offset. Shots and turnovers both happen inside an established possession,
 the easy case: rebounds, steals, loose balls, and transition are not
 tested.
 
@@ -134,11 +144,11 @@ thousand in every season.
 
 The study's honest boundary: ten games is a workload-and-methods sample,
 not a league conclusion. And 2015-16 is old data by choice of the league,
-not of this study. The NBA has released no raw tracking since these
-SportVU logs briefly went public; the Second Spectrum and Hawk-Eye feeds
-that followed are private. This archive is the only raw tracking anyone
-outside a team building can work with. The family's data-provenance page documents
-the timeline. What transfers is the discipline: validate against published
+not of this study. These SportVU logs were public for a time, and this
+study found no public raw tracking for any later season; the Second
+Spectrum and Hawk-Eye feeds that followed go to teams and licensees. The
+study's [data sources](https://github.com/ismayc/tracking-study/blob/main/DATA_SOURCES.md)
+list each of these facts with its source, or mark it unverified. What transfers is the discipline: validate against published
 aggregates before trusting coordinates, calibrate clocks before joining
 sources, and hold out an event type the calibration never saw. The
 spacing-gradient artifact is this family's standing exhibit for why.

@@ -29,7 +29,7 @@ def _official(rows):
 
 
 def _good():
-    # two kept games, pace ratio 1.0 and dead-ball share of 5 percent
+    # two kept games, pace ratio 1.0 and 5 percent of the clock without frames
     w = _workload([(1, 1, 28.5, 2.85, True), (1, 2, 19.0, 1.90, True),
                    (2, 3, 28.5, 2.85, True), (2, 4, 19.0, 1.90, True)])
     o = _official([(1, 1, 30.0, 3.0), (1, 2, 20.0, 2.0),

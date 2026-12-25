@@ -29,21 +29,23 @@ current.**
 | `LeagueDashPtStats` (Second Spectrum) | Season aggregates per player | Yes, live | ✅ validation only |
 | `PlayByPlayV3` `xLegacy`/`yLegacy` | Shot location per event | Yes, live | see [playbyplay-study](https://github.com/ismayc/playbyplay-study) |
 | `ShotChartDetail` | Shot x/y + clock, ~102k shots/season | Yes, live | see [playbyplay-study](https://github.com/ismayc/playbyplay-study) |
-| Second Spectrum raw feed (2017–present) | 25 Hz | **No**: teams/licensees only | ✗ |
-| Hawk-Eye skeletal tracking (2023–present) | 29-point pose, 60 Hz | **No**: teams only | ✗ |
+| Second Spectrum raw feed (league tracking 2017-18 to 2022-23) | 25 Hz | **No**: teams/licensees only (unverified) | ✗ |
+| Hawk-Eye skeletal tracking (2023-24 to present) | 29 points per player | **No**: teams only (unverified) | ✗ |
 
 ### Provenance of the raw data
 
-The NBA installed <abbr title="The NBA's 2013-16 optical tracking system: x,y for all ten players (plus z for the ball) at 25 frames per second.">SportVU</abbr> optical tracking (six cameras per arena, 25 fps) league-wide
-from 2013-14. During 2015-16 the raw game logs were briefly served from
-`stats.nba.com`. The league then withdrew public access and later switched vendors to
-Second Spectrum. Before access closed, the logs were archived on GitHub:
+The NBA installed <abbr title="The NBA's 2013-16 optical tracking system: x,y for all ten players (plus z for the ball) at 25 frames per second.">SportVU</abbr> optical tracking (six cameras per arena) league-wide
+from 2013-14, and the logs hold 25 frames per second. The raw game logs were
+public for a time; the league then stopped public access, and Second Spectrum
+replaced <abbr title="The NBA's 2013-16 optical tracking system: x,y for all ten players (plus z for the ball) at 25 frames per second.">SportVU</abbr> from 2017-18, then Hawk-Eye from 2023-24. Sources, and which
+of these facts are unverified, are in [DATA_SOURCES.md](DATA_SOURCES.md).
+Before access closed, the logs were archived on GitHub:
 
 - **Primary mirror used:** [`linouk23/NBA-Player-Movements`](https://github.com/linouk23/NBA-Player-Movements), `data/2016.NBA.Raw.SportVU.Game.Logs/`, **636 games**, ~6 MB each (7z)
 - **Upstream archive:** [`neilmj/BasketballData`](https://github.com/neilmj/BasketballData)
 - **Backup mirror:** [`sealneaward/nba-movement-data`](https://github.com/sealneaward/nba-movement-data), explicitly created as a backup after the NBA closed public access
 
-**This means the raw data is nine seasons stale.** Findings describe 2015-16
+**This means the raw data is ten seasons stale.** Findings describe 2015-16
 basketball, not today's. That is a hard limitation of what is public, not a design
 choice. It is exactly why teams' internal tracking feeds are valuable.
 
@@ -187,7 +189,12 @@ arena. With 8 games here (and 10 elsewhere), the intervals are rough.
 22% of their game clock, up to 43 seconds at a period start. They
 are now left out of every workload number; they still count toward the frame
 totals, spacing, and the play-by-play join. `09_frame_coverage.py` gates every
-game on clock coverage, and `output/frame_coverage.csv` lists each period.
+game on clock coverage, and `output/frame_coverage.csv` lists each period. The
+rule: a game's frames must cover at least 85% of its game clock, every
+period at least 75%, and every period must start within 30 seconds of
+its full clock. The 8 kept games pass that rule but are not complete either:
+they miss up to 10% of their game clock, and up to 23 seconds at a period
+start, so the workload distances here understate a full game's (Section 4).
 `10_trackv3_check.py` gates every kept player-game against that box score
 (`output/trackv3_comparison.csv`, one row each, and `output/trackv3_games.csv`).
 
@@ -240,7 +247,9 @@ no nearest-player logic, scored with the same windows and leads
 (`output/baseline_ball_half.csv`; the side each team attacks is read from
 the shots, a small advantage to the baseline). Over that baseline, the
 heuristic adds 6.6 points on shots (3.6 to 9.5) and 12.5 on
-turnovers (7.0 to 18.0). The window gives no label to 96 of the
+turnovers (7.0 to 18.0). Both sides use the leads tuned for the heuristic on
+each game's own shots, so the shot gain is in-sample; the turnover gain uses
+events that never chose a lead. The window gives no label to 96 of the
 1,717 field-goal attempts (5.6%) and 10 of the 242 turnovers
 (too few labeled frames, or an even split); counting those as misses gives
 92.1% and 90.1% (`output/possession_abstentions.csv`).
@@ -295,10 +304,14 @@ for these exact games, computed by the vendor from the same <abbr title="The NBA
 For the same 102 player-games (20+ live minutes, 8 games), it gives a
 median of 2.13 miles in 29.7 official minutes, against this
 pipeline's 2.02 miles in 28.3 live minutes: a median
-distance ratio of 0.97. The pipeline counts live play only
-(clock running), and the box score includes dead-ball movement, so distance
-runs about 3% short by design. Distance per minute removes that
-difference: the median pace ratio over the 157 kept player-games with 5+
+distance ratio of 0.97. Official minutes are game-clock time (they sum
+to 480 in every regulation game, ten players times 48 minutes), so the gap is
+not dead-ball time. It is missing frames: the pipeline counts only clock time
+that has tracking frames, and each game's minute ratio tracks its frame
+coverage (`output/trackv3_games.csv`, `output/frame_coverage.csv`; see
+Finding A). Distance runs about 3% short at the median for that reason, so
+the 2.02-mile workload median understates a full game. Distance per minute
+removes the gap: the median pace ratio over the 157 kept player-games with 5+
 official minutes is 1.01, and `10_trackv3_check.py` gates every one
 of them.
 
@@ -312,7 +325,7 @@ label or the spacing hull; those rest only on the play-by-play join
 The NBA also publishes season aggregates through
 `LeagueDashPtStats(pt_measure_type="SpeedDistance")` for 2015-16. The medians
 below compare different quantities: live minutes in single games here,
-against season averages of court time (dead balls included) for players with
+against season averages of minutes on the game clock for players with
 20+ minutes per game. The close match therefore comes partly from those
 population differences, and is closer than the quantities warrant; the box
 score above is the like-for-like check.
@@ -360,14 +373,16 @@ whoever got the worst camera frame.
 <!-- gen:limitations -->
 ## 5. Limitations
 
-1. **The data is 2015-16.** Nine seasons stale, pre-dating the pace-and-space peak.
+1. **The data is 2015-16.** Ten seasons stale, pre-dating the pace-and-space peak.
    Nothing here should be read as describing current NBA basketball. No public raw
    tracking exists for recent seasons.
 2. **Ten games, early January 2016.** Chosen deterministically (alphabetically first
    in the archive) for reproducibility. Not a random sample of the season, so
    team-level numbers are not league-representative, and the per-game clock
-   offsets describe these ten arenas only. Two of the ten have
-   incomplete frames and are left out of the workload numbers (see Finding A).
+   offsets describe these ten arenas only. Two of the ten miss too much of
+   their game clock and are left out of the workload numbers; the other eight
+   also miss some clock, so their distances understate a full game (see
+   Finding A).
 3. **Possession is a heuristic.** Its 2-second window vote agrees with the
    play-by-play on 97.6% of shots in-sample (the leads were tuned on those
    shots), 95.9% with each game's lead chosen on the other nine games, and

@@ -11,8 +11,8 @@ From 25-frames-per-second camera data across 10 games:
 - A rotation player covers about **2 miles per game while the clock is
   running**, at an average speed around 4.2 mph. Per minute, that distance
   agrees with the NBA's own tracking box score for the same games (the box
-  score's per-game total runs a little higher because it also counts
-  dead-ball movement). That checks the distance processing, not the
+  score's per-game total runs a little higher because the camera data miss
+  part of each game's clock, so our per-game miles are a floor). That checks the distance processing, not the
   possession or spacing numbers, which are checked against the play-by-play.
 - Don't trust "top speed" leaderboards from tracking data. The cameras
   occasionally glitch a player's position between frames, and a maximum over
@@ -38,7 +38,7 @@ New in this pass: a calibrated join to play-by-play. Pbp event clocks trail
 the tracking clock by **several seconds**; the naive join one second before
 the logged clock gives 67%
 possession-heuristic agreement (one game below coin-flip), one fixed 4 s
-offset gives 96.6%, and per-game calibration gives **97.6%** on shots
+offset gives 96.6% (in-sample too), and per-game calibration gives **97.6%** on shots
 in-sample, **95.9%** with each game's offset chosen on the other nine games,
 and **94.0%** on held-out turnovers, against 91.0% / 81.5% for a trivial
 ball-half rule. Only events inside established possessions are tested. The per-game offsets are loosely pinned, so they are
@@ -47,7 +47,7 @@ The uncalibrated join also manufactures a strong spacing→eFG gradient
 (42→53%) that is mostly an artifact; calibrated, there is no clear eFG
 gradient (widest minus tightest −2.8 points, 95% interval by game bootstrap
 −9.2 to +5.0, so any gain is at most about the upper end), while 3PA share
-rises with spacing (interval at the edge of zero). Caveats: 2015-16 data (nothing newer is public), 10 games,
+rises with spacing (interval at the edge of zero). Caveats: 2015-16 data (we found nothing newer that is public), 10 games,
 convex-hull spacing only, no defender positioning.
 
 ## For the executive summary (three bullets)

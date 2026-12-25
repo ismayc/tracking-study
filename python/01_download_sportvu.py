@@ -2,11 +2,13 @@
 
 Source and provenance
 ---------------------
-The NBA installed SportVU optical tracking (six cameras per arena, 25 frames per
-second) in every arena from 2013-14. For part of 2015-16 the raw game logs were
-served publicly from stats.nba.com; the league stopped publishing them and later
-switched vendors to Second Spectrum. Before access closed, the logs were archived
-on GitHub, and those mirrors are what this script reads:
+The NBA installed SportVU optical tracking (six cameras per arena) in every
+arena from 2013-14; the logs hold 25 frames per second. The raw game logs were
+public for a time, and the league later stopped public access (the backup
+mirror's README says so; where and for how long they were served is
+unverified). Second Spectrum replaced SportVU from 2017-18. Sources are in
+DATA_SOURCES.md. Before access closed, the logs were archived on GitHub, and
+those mirrors are what this script reads:
 
     https://github.com/linouk23/NBA-Player-Movements
         data/2016.NBA.Raw.SportVU.Game.Logs/   (636 games, ~6 MB each, 7z)

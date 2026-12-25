@@ -11,20 +11,24 @@ Columns (254 rows, one per player on a game's box score, DNPs included):
   game_id    10-char NBA id with leading zeros (a string, e.g. 0021500490)
   player_id  NBA personId, the same id as player_workload.csv's player_id
   off_min    minutes played, from the endpoint's "mm:ss" string, in minutes.
-             This is court time on the game clock, dead balls included.
-  off_dist   distance, in miles, rounded by the NBA to 0.01 mi. It also
-             includes movement during dead balls.
+             This is game-clock time: it sums to 480 for every regulation
+             game in trackv3_games.csv (ten players times 48 minutes), so
+             it holds no dead-ball time.
+  off_dist   distance, in miles, rounded by the NBA to 0.01 mi.
 The join key is (game_id, player_id), both identical in the two tables. All
 210 workload rows match; the other 44 official rows are DNPs with 0 minutes.
 
 What the two sides measure
 --------------------------
-player_workload.csv counts only LIVE play (clock running), so live_minutes
-is below off_min by the share of dead-ball time (1 to 10 percent by game in the
-kept games) and dist_miles is correspondingly lower. Distance and minutes
-ratios therefore run below 1 even when the frames are complete, and a game
-with many stoppages (NYK at CHI) looks short without being broken. Distance
-PER LIVE MINUTE is not affected by that: the pace ratio
+player_workload.csv counts only clock-running time that has frames, so
+live_minutes is below off_min by the share of the game clock with no
+tracking frames. Per game, minute_ratio in trackv3_games.csv tracks the
+frame coverage in frame_coverage.csv (NYK at CHI: 0.896 against 0.899), and
+the kept games miss up to 10 percent of the clock. dist_miles is
+correspondingly lower, so the distance and minutes ratios run below 1 and
+the workload distances understate a full game. (An earlier version of this
+docstring blamed dead-ball time; off_min holds none, see above.) Distance
+PER LIVE MINUTE is not affected by missing frames: the pace ratio
 
     pace = (dist_miles / live_minutes) / (off_dist / off_min)
 
@@ -48,12 +52,13 @@ the 5-minute floor) and ordinary left-right noise.
      (live play is a subset of court time; observed maximum excess 0.002).
   4. Game distance: each game's summed distance is at least 0.89 of the
      official sum (observed kept minimum 0.909 for NYK at CHI, whose
-     shortfall is dead-ball time: its pace ratio is 1.017). 0.89 sits
+     shortfall is missing frames, coverage 0.899, while its pace ratio
+     is 1.017). 0.89 sits
      between the lowest kept game (0.909) and the highest excluded game
      (DET at IND, 0.874). That margin is two points on ten games, so it is a
-     cross-check, not the discriminator: dead-ball time and missing clock
-     both lower distance, and only the frame-coverage gate (09) separates
-     them. Maximum 1.03 (observed 1.007).
+     cross-check, not the discriminator: kept and excluded games both miss
+     clock, and the frame-coverage gate (09) draws the line between them.
+     Maximum 1.03 (observed 1.007).
 
 Printed, not gated: the two excluded games (01.02.2016.HOU.at.SAS and
 01.02.2016.DET.at.IND). Their distance ratios (0.788, 0.874) fall below the
